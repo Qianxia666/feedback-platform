@@ -45,7 +45,9 @@ class LoginRateLimitTestCase(unittest.TestCase):
     def test_failure_burst_blocks_even_correct_password(self):
         for _ in range(LoginAttempt.MAX_FAILURES):
             self.login("person", "wrong-password")
-        self.assertEqual(LoginAttempt.failure_count(ATTEMPT_KEY), LoginAttempt.MAX_FAILURES)
+        self.assertEqual(
+            LoginAttempt.failure_count(ATTEMPT_KEY), LoginAttempt.MAX_FAILURES
+        )
         self.assertTrue(LoginAttempt.is_blocked(ATTEMPT_KEY))
         response = self.login("person", USER_PASSWORD)
         self.assertEqual(response.status_code, 302)

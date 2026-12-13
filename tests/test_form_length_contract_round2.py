@@ -50,7 +50,13 @@ EXPECTED_MESSAGES = {
 }
 
 # WTForms 默认英文文案的特征片段。中文文案里不应出现任何一个。
-ENGLISH_LEAK_TOKENS = ("must be", "characters", "characters long", "Field must", "Length")
+ENGLISH_LEAK_TOKENS = (
+    "must be",
+    "characters",
+    "characters long",
+    "Field must",
+    "Length",
+)
 
 VALID_USERNAME = "lencheck_user"
 VALID_EMAIL = "lencheck@example.com"
@@ -170,7 +176,9 @@ class ContractConstantsTest(FormCase):
 
     def test_constants_exist(self):
         missing = [name for name in EXPECTED_CONSTANTS if not hasattr(forms, name)]
-        self.assertEqual(missing, [], f"forms.py 缺少长度契约常量（单一真源被拆掉了）: {missing}")
+        self.assertEqual(
+            missing, [], f"forms.py 缺少长度契约常量（单一真源被拆掉了）: {missing}"
+        )
 
     def test_constant_values_match_documented_contract(self):
         actual = {name: getattr(forms, name) for name in EXPECTED_CONSTANTS}
@@ -231,10 +239,14 @@ class PostLengthTest(FormCase):
     def test_title_and_content_messages_equal_single_source_constants(self):
         title_form = self.post_form(title="ab")
         title_form.validate()
-        self.assertEqual(self.errors_of(title_form, "title"), forms.POST_TITLE_LENGTH_MESSAGE)
+        self.assertEqual(
+            self.errors_of(title_form, "title"), forms.POST_TITLE_LENGTH_MESSAGE
+        )
         content_form = self.post_form(content="c" * 9)
         content_form.validate()
-        self.assertEqual(self.errors_of(content_form, "content"), forms.POST_CONTENT_LENGTH_MESSAGE)
+        self.assertEqual(
+            self.errors_of(content_form, "content"), forms.POST_CONTENT_LENGTH_MESSAGE
+        )
 
 
 class EditProfilePasswordLengthTest(FormCase):
@@ -248,7 +260,9 @@ class EditProfilePasswordLengthTest(FormCase):
             with self.subTest(length=length):
                 form = self.edit_profile_form("a" * length)
                 if should_pass:
-                    self.assertTrue(form.validate(), f"EditProfileForm 密码 {length} 字符应通过")
+                    self.assertTrue(
+                        form.validate(), f"EditProfileForm 密码 {length} 字符应通过"
+                    )
                 else:
                     message = self.assert_rejected(form, "password")
                     self.assert_chinese_message(message, "EditProfileForm", "password")
@@ -264,10 +278,15 @@ class AdminEditProfilePasswordLengthTest(FormCase):
             with self.subTest(length=length):
                 form = self.admin_edit_profile_form("a" * length)
                 if should_pass:
-                    self.assertTrue(form.validate(), f"AdminEditProfileForm 密码 {length} 字符应通过")
+                    self.assertTrue(
+                        form.validate(),
+                        f"AdminEditProfileForm 密码 {length} 字符应通过",
+                    )
                 else:
                     message = self.assert_rejected(form, "password")
-                    self.assert_chinese_message(message, "AdminEditProfileForm", "password")
+                    self.assert_chinese_message(
+                        message, "AdminEditProfileForm", "password"
+                    )
                     self.assertEqual(message, forms.PASSWORD_LENGTH_MESSAGE)
 
     def test_same_message_as_register_form(self):
@@ -286,7 +305,9 @@ class TemplateLengthWiringTest(unittest.TestCase):
     def test_register_template_uses_injected_lengths(self):
         source = self.read("register.html")
         self.assertRegex(source, r"minlength=password_min_length")
-        self.assertRegex(source, r'placeholder="至少 "\s*~\s*password_min_length\s*~\s*" 位"')
+        self.assertRegex(
+            source, r'placeholder="至少 "\s*~\s*password_min_length\s*~\s*" 位"'
+        )
         self.assertNotRegex(source, r'minlength="?\d+')
         self.assertNotRegex(source, r'placeholder="至少 \d+ 位"')
 
@@ -307,7 +328,11 @@ class TemplateLengthWiringTest(unittest.TestCase):
 
     def test_app_injects_length_contract_into_templates(self):
         source = APP_PY.read_text(encoding="utf-8")
-        for key in ("password_min_length", "post_title_max_length", "post_content_max_length"):
+        for key in (
+            "password_min_length",
+            "post_title_max_length",
+            "post_content_max_length",
+        ):
             with self.subTest(key=key):
                 self.assertIn(f'"{key}":', source, f"app.py 未向模板注入 {key}")
         # app.py 的 import 是多行括号形式，只截 import 块做断言（不要 assertRegex 整个

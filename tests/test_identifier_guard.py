@@ -38,7 +38,12 @@ class CheckedIdentifierTests(unittest.TestCase):
             os.environ["ADMIN_PASSWORD"] = self.original_admin_password
 
     def test_accepts_plain_identifiers(self):
-        names = ("user", "activity_log", "idx_post_created_at", "trg_comment_insert_refs")
+        names = (
+            "user",
+            "activity_log",
+            "idx_post_created_at",
+            "trg_comment_insert_refs",
+        )
         for name in names:
             with self.subTest(name=name):
                 self.assertEqual(models._checked_identifier(name), name)
