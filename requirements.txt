@@ -125,9 +125,9 @@ blinker==1.9.0 \
 pytz==2026.2 \
     --hash=sha256:0e60b47b29f21574376f218fe21abc009894a2321ea16c6754f3cad6eb7cdd6a \
     --hash=sha256:04156e608bee23d3792fd45c94ae47fae1036688e75032eea2e3bf0323d1f126
-gunicorn==23.0.0 \
-    --hash=sha256:f014447a0101dc57e294f6c18ca6b40227a4c90e9bdb586042628030cba004ec \
-    --hash=sha256:ec400d38950de4dfd418cff8328b2c8faed0edb0d517d3394e457c317908ca4d
+gunicorn==27.0.1 \
+    --hash=sha256:378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10 \
+    --hash=sha256:b1514965361c8b7e8107a80aa2a92636878df1ccfac6dd204a676426e04d9e3e
 # 以下 3 个为传递依赖（email-validator → dnspython/idna，gunicorn → packaging）。
 # 启用 --require-hashes 后 pip 要求依赖闭包内每个包都必须钉版本 + 哈希。
 dnspython==2.9.2 \
