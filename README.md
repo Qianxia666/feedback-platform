@@ -1,693 +1,754 @@
 # 反馈平台
 
-一个基于 Flask + SQLite 的轻量反馈收集与讨论平台。注册用户和游客都可以提交反馈、参与评论；管理员可以审核游客内容、置顶反馈、封禁用户、调整平台设置并导出数据库。
+> 基于 Flask + SQLite 的反馈台账与工单系统：注册用户直接发帖，游客内容先审核，管理员与子管理员在同一条时间线上审核、回复、采纳与归档。
 
-单容器即可运行，不需要额外的数据库服务，适合小团队内部的意见收集、产品建议、需求反馈等场景。
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![Docker Compose](https://img.shields.io/badge/docker-compose%20v2-2496ED?logo=docker&logoColor=white)
+[![CI](https://github.com/Qianxia666/feedback-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Qianxia666/feedback-platform/actions/workflows/ci.yml)
 
-> 第一次部署？直接照着 [方式一](#方式一docker-compose-部署推荐) 的 8 个步骤操作即可，每一步都说明了要输入什么、看到什么算成功。遇到问题可先查 [常见问题](#常见问题)。
+<p align="right"><a href="#简体中文">简体中文</a> | <a href="#english">English</a></p>
 
-## 目录
+<a id="简体中文"></a>
+## 简体中文
 
-- [功能亮点](#功能亮点)
-- [部署前必读](#部署前必读)
-- [方式一：Docker Compose 部署](#方式一docker-compose-部署推荐)
-- [方式二：本地运行](#方式二本地运行)
-- [部署后检查清单](#部署后检查清单)
-- [首次使用](#首次使用)
-- [角色与权限](#角色与权限)
-- [配置项](#配置项)
-- [日常运维](#日常运维)
-- [项目结构](#项目结构)
-- [运行测试](#运行测试)
-- [安全说明](#安全说明)
-- [常见问题](#常见问题)
-- [许可证](#许可证)
+### 项目简介
 
-## 功能亮点
+反馈平台把“收集反馈”做成一条可追踪的台账：每条反馈都有编号、状态、回应和采纳结果。注册用户提交后立即进入台账；游客通过共享的 `tourist` 账号提交，内容先进入审核队列，通过后才对其他登录用户可见。应用由 Flask 提供服务，数据存放在单个 SQLite 文件中，默认通过 Docker Compose 以单容器运行，不需要额外的数据库服务。
 
-**反馈与讨论**
+### 核心特性
 
-- 发布反馈（标题 3–100 字，内容 10–1000 字），列表分页展示
-- 多级评论与回复（最多 5 层嵌套，单条评论 2–500 字）
-- 评论采纳 / 取消采纳，每个反馈最多保留一条有效采纳评论
-- 帖子与评论软删除、可恢复，管理员可查看已删除内容
-- 反馈置顶
+- **游客提交与审核队列** — 游客发布的反馈 `is_approved` 为 `NULL`，默认只有作者本人与管理员/子管理员可见；通过后进入台账，拒绝后保留在“已拒绝”视图。
+- **四级角色模型** — 管理员、子管理员、普通用户、共享游客账号；角色约束同时由模型层与 SQLite 触发器保障。
+- **多级评论与唯一采纳** — 评论支持嵌套回复，深度上限由 `MAX_COMMENT_DEPTH = 5` 控制；每个反馈最多一条有效采纳评论，采纳后状态显示为“已解决”。
+- **软删除与恢复** — 反馈和评论均为软删除，管理员/子管理员可在“已删除”视图查看并恢复，评论删除会留下占位以保留回复链。
+- **管理台** — 仪表盘统计用户、反馈、今日新增、待审核、已删除与置顶数量，并显示最近 10 条活动日志；支持用户编辑、封禁、角色调整、游客审核与平台设置。
+- **数据库导出** — 管理员通过 SQLite backup API 导出带时间戳的完整 `.db` 文件，临时文件在响应结束后删除。
+- **默认安全基线** — 全局 CSRF、安全响应头、Host 校验、登录失败限流、会话版本失效、请求体与表单大小上限。
+- **单文件存储** — SQLite 开启 WAL、外键约束与 30 秒 busy timeout，备份和迁移只需处理一个文件。
+- **CI 门禁** — GitHub Actions 执行 `ruff check`、`ruff format --check`、`unittest` 与 `pip-audit`。
 
-**账号与权限**
+### 角色与流程
 
-- 注册、登录、记住我、修改资料与密码
-- 密码修改后，旧会话和 remember token 自动失效
-- 游客免注册进入（后台可开关），游客发布的反馈需审核
-- 管理员 / 子管理员 / 普通用户 / 游客四级权限
-- 封禁 / 解封用户，提升 / 降级角色
+#### 角色权限
 
-**管理后台**
+| 能力 | 游客 `tourist` | 普通用户 | 子管理员 | 管理员 |
+|:---|:---|:---|:---|:---|
+| 登录后浏览台账与详情 | 是 | 是 | 是 | 是 |
+| 提交反馈 | 是，需审核 | 是，立即公开 | 是 | 是 |
+| 评论与回复 | 受 `allow_tourist_comment` 控制 | 是 | 是 | 是 |
+| 编辑自己的资料 | 否 | 是 | 是 | 是 |
+| 编辑普通用户资料 | 否 | 否 | 是 | 是 |
+| 删除自己的反馈或评论 | 否 | 是 | 是 | 是 |
+| 删除他人的反馈或评论 | 否 | 否 | 是 | 是 |
+| 采纳或取消采纳评论 | 否 | 仅自己发布的反馈，且不能采纳自己的评论 | 任意反馈 | 任意反馈 |
+| 置顶、恢复、审核游客反馈 | 否 | 否 | 是 | 是 |
+| 封禁普通用户 | 否 | 否 | 是 | 是 |
+| 修改用户角色 | 否 | 否 | 否 | 是 |
+| 系统设置、导出数据库 | 否 | 否 | 否 | 是 |
 
-- 仪表盘：用户与反馈统计、待审核数量、近期活动日志
-- 游客反馈审核（通过 / 拒绝）
-- 平台设置：平台名称、游客访问开关、游客评论开关、时区
-- 数据库备份导出
+补充约束：
 
-**安全与运维**
+- 所有非公开页面都要求登录；匿名请求会 302 跳转到 `/login`。公开端点只有 `/healthz`、`/login`、`/register`、`/tourist-login` 与 `/static/*`。
+- `admin` 与 `tourist` 是系统账号：`admin` 不能被改名、降权或封禁；`tourist` 不能被改名，也不能获得管理权限。
+- 子管理员只能编辑、封禁普通用户，不能管理管理员或其他子管理员；不能修改角色、系统设置或导出数据库。
+- 游客不能修改资料、删除反馈或评论、采纳或取消采纳评论；游客发帖只检查 `allow_tourist`，游客评论同时检查 `allow_tourist` 与 `allow_tourist_comment`。
+- 管理员不能取消自己的管理员权限，也不能封禁自己。
 
-- 全站 CSRF 保护、登录跳转防止开放重定向、输出转义防 XSS
-- 安全响应头：CSP、X-Frame-Options、nosniff、Referrer-Policy 等
-- 角色约束由模型层与 SQLite 触发器双重保障
-- `/healthz` 健康检查端点
-- 容器以非 root 运行、只读根文件系统、清空能力集、限制资源
+#### 状态流转
 
-## 部署前必读
+```mermaid
+flowchart TD
+    L["登录页"] -->|"游客登录"| T["tourist 共享账号"]
+    L -->|"注册 / 登录"| U["普通用户"]
 
-### 先认识几个词
+    T --> TP["提交反馈<br/>is_approved = NULL"]
+    U --> UP["提交反馈<br/>is_approved = true"]
 
-| 名词 | 通俗解释 |
-|---|---|
-| 终端 | 用来输入命令的窗口。Windows 叫 PowerShell，macOS 叫「终端」，Linux 叫 Shell |
-| 项目目录 | 下载项目后，包含 `docker-compose.yml` 的那个文件夹。后续命令都要在这里执行 |
-| 镜像 | 打包好的运行环境，可以理解为「安装包模板」 |
-| 容器 | 镜像启动后的运行实例。本项目的容器名是 `feedback-platform` |
-| 数据卷 | Docker 管理的持久化磁盘。本项目使用 `feedback-data`，容器内对应 `/app/data` |
-| 端口 | 网址里 `:5000` 这样的数字。本机访问就是 `http://localhost:5000` |
-| 环境变量 | 启动前传给程序的配置，例如管理员初始密码 `ADMIN_PASSWORD` |
+    TP --> R{"管理员 / 子管理员审核"}
+    R -->|"通过 approve"| PUB["对其他登录用户可见"]
+    R -->|"拒绝 reject"| REJ["已拒绝<br/>作者与管理员/子管理员可见"]
 
-### 选择部署方式
-
-| 你的情况 | 推荐方式 | 需要安装 |
-|---|---|---|
-| 只想在本机试用、看看功能 | [方式二：本地运行](#方式二本地运行) | Python 3.12 |
-| 给团队长期使用，局域网访问 | [方式一：Docker](#方式一docker-compose-部署推荐) | Docker |
-| 放到公网，通过域名访问 | 方式一 + HTTPS 反向代理 | Docker、域名 |
-
-### 开始前准备
-
-- 一台电脑或服务器（Windows 10/11、macOS、主流 Linux 均可）
-- 首次安装依赖时需要网络，能访问 GitHub、Docker Hub 或 PyPI
-- 一个至少 12 位的管理员密码，建议包含字母、数字和符号
-- 大约 10–20 分钟
-- 如果要放到公网：一台有公网 IP 的服务器、一个已解析的域名（可选）
-
-> 下文命令都在终端中执行。Windows 在开始菜单搜索 PowerShell；macOS 在启动台搜索「终端」；Linux 常用 `Ctrl + Alt + T`。
-> 以 `#` 开头的是注释，不需要输入。
-
-## 方式一：Docker Compose 部署（推荐）
-
-适合长期使用，也适合完全没部署过 Web 应用的新手。完成后会得到一个自动启动、数据持久化、带健康检查的服务。
-
-### 第 1 步：安装并确认 Docker
-
-先检查电脑上是否已经有 Docker：
-
-```bash
-docker --version
-docker compose version
+    UP --> PUB
+    PUB --> C["评论 / 回复<br/>最多 5 层"]
+    REJ --> C
+    C --> A["反馈作者或管理员采纳一条评论"]
+    A --> S["状态：已解决"]
+    PUB -->|"软删除"| DEL["已删除<br/>管理员/子管理员可恢复"]
+    S -->|"软删除"| DEL
 ```
 
-两条命令都能输出版本号即可（版本号不必完全一致）。
+### 快速开始
 
-如果没有安装：
+#### Docker Compose（推荐）
 
-- **Windows / macOS**：安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)。Windows 安装时按提示启用 WSL2，安装完成后启动 Docker Desktop，等状态显示为 Engine running。
-- **Linux**：按 [Docker 官方文档](https://docs.docker.com/engine/install/) 安装 Docker Engine 和 Compose 插件。
-
-安装完成后关闭终端再重新打开，然后再次执行上面的检查命令。
-
-> `docker compose`（中间有空格）是 Compose v2 的写法。若提示 `docker: 'compose' is not a docker command`，说明版本过旧，请升级 Docker Desktop 或 Compose 插件。旧版的 `docker-compose`（带连字符）不在本文命令范围内。
-
-### 第 2 步：下载项目
-
-有 Git 时，在终端执行：
+前置条件：已安装 Docker Engine 与 Compose v2，`docker compose version` 能输出版本号。
 
 ```bash
 git clone https://github.com/Qianxia666/feedback-platform.git
 cd feedback-platform
-```
 
-没有 Git 时：
+cat > .env <<'EOF'
+ADMIN_PASSWORD='ReplaceWithAStrongPass123!'
+EOF
 
-1. 打开项目主页，点击绿色的 **Code** 按钮，选择 **Download ZIP**
-2. 解压到一个你找得到的目录
-3. 在该目录中打开终端
-   - Windows：在文件夹空白处按住 `Shift` 再点右键，选择「在此处打开 PowerShell 窗口」或「在终端中打开」
-   - macOS：输入 `cd `（注意后面有空格），把文件夹拖进终端窗口，按回车
-4. 解压后的文件夹名可能是 `feedback-platform-main`，进入该文件夹即可
-
-确认当前目录是否正确：
-
-```bash
-ls        # Windows 使用 dir
-```
-
-应该能看到 `docker-compose.yml`、`Dockerfile`、`app.py` 等文件。**如果看不到，请先不要继续，确认终端所在目录是否正确。**
-
-### 第 3 步：配置管理员密码（只需做一次）
-
-首次启动时，程序会用 `ADMIN_PASSWORD` 创建管理员账号 `admin`。这个密码必须至少 12 个字符，否则程序会拒绝初始化。
-
-推荐在项目根目录（和 `docker-compose.yml` 同一层）新建一个名为 `.env` 的文件，内容如下：
-
-```ini
-ADMIN_PASSWORD='ReplaceWithYourStrongPass123!'
-```
-
-请把引号中的内容换成你自己的强密码。几点说明：
-
-- 文件名必须正好是 `.env`。用记事本保存时，保存类型选「所有文件」，编码选 UTF-8，避免变成 `.env.txt`
-- Docker Compose 会自动读取这个文件，之后执行任何 `docker compose` 命令都不需要再手动设置密码
-- `.env` 已被 `.gitignore` 忽略，不会被提交；也不要把它发给别人
-- 建议密码只使用英文、数字和常见符号，避免空格、引号和 `$`，以免被配置文件解析
-- macOS / Linux 可以顺便收紧权限：`chmod 600 .env`
-
-如果你只想临时设置一次，也可以在当前终端执行：
-
-```bash
-# macOS / Linux
-export ADMIN_PASSWORD='ReplaceWithYourStrongPass123!'
-```
-
-```powershell
-# Windows PowerShell
-$env:ADMIN_PASSWORD = "ReplaceWithYourStrongPass123!"
-```
-
-这种方式只对当前终端窗口有效，关闭窗口后就失效。因此长期使用更推荐 `.env`。
-
-> `ADMIN_PASSWORD` 只在首次初始化时生效。数据库已经存在管理员后，再改这个值不会改变密码，需要登录后在页面中修改。
-
-### 第 4 步：启动
-
-在项目目录执行：
-
-```bash
 docker compose up -d --build
-```
-
-参数含义：
-
-- `--build`：根据 `Dockerfile` 构建镜像
-- `-d`：在后台运行，不占用当前终端
-
-第一次启动需要下载 Python 镜像并安装依赖，可能持续几分钟，属于正常现象。结束时看到类似下面的输出就表示已启动：
-
-```text
-Container feedback-platform  Started
-```
-
-如果这里报错，先跳到 [常见问题 → 部署相关](#部署相关)。
-
-### 第 5 步：确认启动成功
-
-```bash
 docker compose ps
+curl -fsS http://127.0.0.1:5000/healthz
 ```
 
-正常情况下 `STATUS` 一列会显示 `Up ... (healthy)`。刚启动的前 30–60 秒可能显示 `(health: starting)`，等待一会儿再执行一次即可。
+`ADMIN_PASSWORD` 至少 12 个字符，只在数据库首次初始化时用于创建 `admin` 账号。健康检查返回 `{"status":"ok"}` 后，访问 <http://localhost:5000>，使用 `admin` 和该密码登录。
 
-如果状态是 `Restarting`、`Exited` 或 `unhealthy`，查看日志定位原因：
+查看启动日志：
 
 ```bash
 docker compose logs --tail=80
 ```
 
-启动成功时，日志中通常能看到：
+首次构建需要下载 `python:3.12-slim` 镜像并安装依赖，耗时取决于网络。
 
-```text
-Starting feedback platform with 2 workers and 2 threads
-Running in production mode
-Listening at: http://0.0.0.0:5000
-```
+#### 本地运行
 
-也可以用浏览器访问健康检查地址 `http://localhost:5000/healthz`，看到 `{"status":"ok"}` 即表示服务正常。
-
-### 第 6 步：打开页面
-
-- **就在当前电脑访问**：打开 `http://localhost:5000`
-- **在同一局域网的其他设备访问**：打开 `http://服务器或电脑的IP:5000`
-  - Windows 用 `ipconfig` 查看「IPv4 地址」
-  - macOS / Linux 用 `ip addr`、`ifconfig` 或 `hostname -I`
-  - 云服务器使用控制台里的公网 IP
-- **访问不了时依次检查**
-  - 不要用 `localhost` 从另一台设备访问，必须用 IP
-  - 云服务器安全组是否放行了 TCP 5000
-  - Linux 防火墙：`sudo ufw allow 5000/tcp`
-  - Windows 防火墙弹窗是否点了允许
-
-> 团队内网使用到这里就可以开始了。要放到公网，请继续第 8 步配置 HTTPS，不要直接用 HTTP 暴露登录密码。
-
-### 第 7 步：登录并完成初始化
-
-1. 使用用户名 `admin` 和你在第 3 步设置的密码登录
-2. 点击右上角用户名进入个人主页，再点「修改个人信息」修改密码（需要输入当前密码，修改后会自动退出并要求重新登录）
-3. 点击「控制台」进入管理后台
-4. 打开「系统设置」，设置平台名称、时区和游客策略
-5. 按需在「用户管理」中创建或调整用户角色
-
-更详细的页面位置见 [首次使用](#首次使用)。
-
-### 第 8 步（可选）：配置 HTTPS 与域名
-
-只在内网使用可以跳过。公网部署时，建议用反向代理提供 HTTPS，避免密码和会话明文传输。
-
-1. 把域名解析到服务器 IP，并在安全组放行 80 / 443 端口
-2. 安装反向代理，例如 [Caddy](https://caddyserver.com/docs/install)，配置示例：
-
-```caddyfile
-example.com {
-    reverse_proxy 127.0.0.1:5000
-}
-```
-
-把 `example.com` 换成你的域名。Caddy 会自动申请并续期 HTTPS 证书。
-
-3. 修改 `docker-compose.yml`，让 5000 端口只监听本机，不直接暴露到公网：
-
-```yaml
-ports:
-  - "127.0.0.1:5000:5000"
-```
-
-4. 在 `.env` 中补充：
-
-```ini
-COOKIE_SECURE=true
-TRUSTED_HOSTS=example.com,127.0.0.1
-```
-
-如果同时使用 `www` 域名，写成 `TRUSTED_HOSTS=example.com,www.example.com,127.0.0.1`。
-
-必须保留 `127.0.0.1`：容器自带的健康检查会访问 `http://127.0.0.1:5000/healthz`，如果 Host 不被信任，健康检查会失败并显示 `unhealthy`。
-
-5. 应用配置：
+要求 Python 3.11+。Docker 镜像使用 Python 3.12。
 
 ```bash
-docker compose up -d
-```
+git clone https://github.com/Qianxia666/feedback-platform.git
+cd feedback-platform
 
-6. 在防火墙 / 安全组中关闭 5000 端口，只保留 80 和 443
-
-> 开启 `COOKIE_SECURE=true` 后，必须通过 HTTPS 访问，否则无法登录。等 HTTPS 正常后再开启。
-> 使用 Nginx 的用户，把请求反向代理到 `http://127.0.0.1:5000` 即可，同样需要设置 `COOKIE_SECURE` 和 `TRUSTED_HOSTS`。
-
-## 方式二：本地运行
-
-适合在自己电脑上快速体验或二次开发。**不建议直接用于公网生产环境**，因为这里启动的是 Flask 开发服务器。
-
-### 第 1 步：安装 Python
-
-推荐 Python 3.12（与 Docker 镜像一致）。先检查：
-
-```bash
-python3 --version    # Windows 使用 python --version
-```
-
-没有安装或版本过低时：
-
-- Windows：从 [python.org](https://www.python.org/downloads/) 下载安装，安装时勾选 **Add python.exe to PATH**
-- macOS：从 python.org 下载安装包，或使用 Homebrew
-- Linux：使用发行版的包管理器安装 Python 3 和 `python3-venv`
-
-### 第 2 步：下载项目
-
-与方式一第 2 步相同：`git clone` 或下载 ZIP，然后进入项目目录。
-
-### 第 3 步：创建并激活虚拟环境
-
-虚拟环境可以避免污染系统 Python，且方便以后删除。
-
-macOS / Linux：
-
-```bash
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+export ADMIN_PASSWORD='ReplaceWithAStrongPass123!'
+python app.py
 ```
 
 Windows PowerShell：
 
 ```powershell
+git clone https://github.com/Qianxia666/feedback-platform.git
+cd feedback-platform
+
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-成功后，命令行提示符前会出现 `(.venv)`。**每次新开终端都需要重新激活虚拟环境。**
-
-如果 PowerShell 提示「因为在此系统上禁止运行脚本」，先执行：
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-再重新执行激活命令。该设置只对当前窗口生效。
-
-### 第 4 步：安装依赖
-
-```bash
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-```
 
-国内网络较慢时，可以临时使用镜像：
-
-```bash
-python -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
-```
-
-### 第 5 步：设置管理员密码并启动
-
-macOS / Linux：
-
-```bash
-export ADMIN_PASSWORD='ReplaceWithYourStrongPass123!'
+$env:ADMIN_PASSWORD = "ReplaceWithAStrongPass123!"
 python app.py
 ```
 
-Windows PowerShell：
-
-```powershell
-$env:ADMIN_PASSWORD = "ReplaceWithYourStrongPass123!"
-python app.py
-```
-
-看到类似输出后，打开 `http://127.0.0.1:5000`：
-
-```text
-Running on http://127.0.0.1:5000
-```
-
-> 本地运行不会读取 `.env` 文件，必须在终端中用 `export` / `$env:` 设置。
-> 数据库首次初始化后管理员已存在，之后再启动可以省略 `ADMIN_PASSWORD`。
-
-### 第 6 步：停止与再次启动
-
-在终端按 `Ctrl + C` 停止。下次启动时：
+默认监听 `127.0.0.1:5000`。需要局域网访问时：
 
 ```bash
-source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
-python app.py
+FLASK_HOST=0.0.0.0 python app.py
 ```
 
-数据保存在项目根目录的 `feedback.db`（以及 `feedback.db-wal`、`feedback.db-shm`）和 `.secret_key` 中。**删除这些文件会丢失全部数据并重新初始化**，下次启动又需要 `ADMIN_PASSWORD`。
+本地运行不会读取 `.env`，数据库与自动生成的密钥默认位于项目根目录的 `feedback.db` 和 `.secret_key`。删除这些文件会清空数据，下次启动必须重新提供 `ADMIN_PASSWORD`。
 
-如果只是想让局域网访问，可临时设置 `FLASK_HOST=0.0.0.0`，但请只在可信网络使用，不要暴露到公网。
+#### 初始化管理员账号
 
-## 部署后检查清单
+- 首次启动时 `init_db()` 创建用户名 `admin`、邮箱 `admin@example.com` 的管理员，密码取自 `ADMIN_PASSWORD`；少于 12 个字符会直接抛错并拒绝启动。
+- 同时创建共享账号 `tourist`，密码为随机值；若该账号缺失，游客登录时也会自动补建。
+- 数据库中已有 `admin` 后，再修改 `ADMIN_PASSWORD` 不会改变密码。请登录后在“编辑资料”中修改；修改密码需要当前密码，成功后当前会话会退出。
+- 没有内置的找回密码入口。若没有其他管理员，只能直接修改数据库或删除数据后重新初始化。
 
-部署完成后，建议逐项确认：
+### 配置项
 
-- [ ] `docker compose ps` 显示 `Up ... (healthy)`，或本地运行页面可打开
-- [ ] 首页能正常加载，样式完整
-- [ ] 能用 `admin` 登录
-- [ ] 已修改并妥善记录管理员密码
-- [ ] 平台名称、时区已设置
-- [ ] 已决定是否允许游客访问和评论
-- [ ] 能注册普通用户并正常登录（可选）
-- [ ] 已成功导出一份数据库备份
-- [ ] 公网部署时：HTTPS 可用、`COOKIE_SECURE=true`、`TRUSTED_HOSTS` 正确、5000 端口未直接暴露
+| 变量 | 默认值 | 说明 |
+|:---|:---|:---|
+| `ADMIN_PASSWORD` | 无，首次必填 | 首次建库时创建 `admin` 的密码，至少 12 个字符 |
+| `SECRET_KEY` | 自动生成 | 显式设置时至少 32 个字符；未设置时从 `SECRET_KEY_FILE` 读取或生成 |
+| `SECRET_KEY_FILE` | `$DB_DIR/.secret_key` | 自动生成密钥的保存路径，必须是普通文件，权限 `0600`；容器启动脚本固定使用 `/app/data/.secret_key` |
+| `DB_DIR` | 项目根目录；容器内 `/app/data` | SQLite 数据库与会话密钥所在目录 |
+| `COOKIE_SECURE` | `false` | 为 `true` 时会话与记住我 Cookie 只通过 HTTPS 发送 |
+| `TRUSTED_HOSTS` | 空 | 逗号分隔的 Host 白名单；为空时不校验 Host |
+| `TRUST_PROXY_HEADERS` | `false` | 为 `true` 时登录限流取 `X-Forwarded-For` 最右一跳 |
+| `MAX_CONTENT_LENGTH` | `1048576` | 请求体上限，单位字节（1 MiB） |
+| `MAX_FORM_MEMORY_SIZE` | `262144` | 表单解析内存上限，单位字节（256 KiB） |
+| `MAX_FORM_PARTS` | `64` | 单个表单允许的最大分片数 |
+| `FLASK_HOST` | `127.0.0.1`；容器内 `0.0.0.0` | 仅 `python app.py` 使用；容器内由 gunicorn 监听 |
+| `PORT` | `5000` | 仅 `python app.py` 使用；容器内 gunicorn 固定监听 5000 |
+| `FLASK_DEBUG` | `0` | 容器内设为 `1` 时改用 `python app.py` 启动，仅供本地调试 |
+| `WORKERS` | `2` | gunicorn 工作进程数，允许 1–32 |
+| `THREADS` | `2` | 每个进程的线程数，允许 1–64 |
+| `LOG_LEVEL` | `info` | gunicorn 日志级别，可选 `debug`、`info`、`warning`、`error`、`critical` |
 
-## 首次使用
+`docker-compose.yml` 目前只向容器透传 `SECRET_KEY`、`ADMIN_PASSWORD`、`COOKIE_SECURE`、`MAX_CONTENT_LENGTH`、`TRUSTED_HOSTS`、`FLASK_APP`、`FLASK_DEBUG`、`FLASK_HOST`、`DB_DIR`。要覆盖 `WORKERS`、`THREADS`、`LOG_LEVEL`、`TRUST_PROXY_HEADERS`、`MAX_FORM_MEMORY_SIZE` 或 `MAX_FORM_PARTS`，需要在 compose 现有的 `environment` 列表中追加对应条目：
 
-### 页面在哪里
-
-| 想做什么 | 入口 |
-|---|---|
-| 浏览反馈、查看详情与评论 | 首页「反馈广场」，点击反馈卡片 |
-| 发布反馈 | 首页右下角的蓝色圆形 `+` 按钮 |
-| 修改资料或密码 | 右上角用户名 → 个人主页 → 「修改个人信息」 |
-| 进入管理后台 | 右上角用户名 → 个人主页 → 「控制台」 |
-| 审核游客反馈 | 控制台 → 「待审核反馈」 |
-| 管理用户、角色、封禁 | 控制台 → 「用户管理」 |
-| 平台设置、导出数据库 | 控制台 → 「系统设置」 |
-| 以游客身份进入 | 登录页下方的「游客登录」按钮 |
-
-### 建议的初始化顺序
-
-1. 登录管理员并修改密码
-2. 在「系统设置」中填写平台名称、选择时区
-3. 决定游客策略：是否允许游客访问、是否允许游客评论
-4. 在「用户管理」中创建团队账号，或将普通用户提升为子管理员
-5. 导出一份数据库备份，并保存到安全位置
-
-## 角色与权限
-
-| 角色 | 可以做什么 | 限制 |
-|---|---|---|
-| 游客 | 免注册浏览、发布反馈与评论（需后台开启） | 发布的反馈需审核；受游客开关控制 |
-| 普通用户 | 发布反馈、评论回复、管理自己的内容 | 无法进入管理后台 |
-| 子管理员 | 管理普通用户与内容、审核、置顶、封禁普通用户 | 不能管理管理员或其他子管理员，不能修改系统设置 |
-| 管理员 | 全部内容与用户管理、系统设置、数据库导出 | — |
-
-补充说明：`admin` 与 `tourist` 是系统保留用户名，不可注册；游客账号不能被授予管理权限。
-
-## 配置项
-
-修改配置后，Docker 部署需要执行 `docker compose up -d` 让容器重新创建；本地运行需要重新设置环境变量并重启。
-
-| 变量 | 说明 | 默认值 / 要求 |
-|---|---|---|
-| `ADMIN_PASSWORD` | 首次初始化时 `admin` 的密码 | 必填，至少 12 字符，否则拒绝初始化 |
-| `SECRET_KEY` | Flask 会话签名密钥 | 可选；显式设置时至少 32 字符 |
-| `SECRET_KEY_FILE` | 自动生成密钥的保存路径 | 默认 `DB_DIR/.secret_key`，权限 0600 |
-| `COOKIE_SECURE` | Cookie 是否只通过 HTTPS 发送 | `false`；HTTPS 环境建议 `true` |
-| `TRUSTED_HOSTS` | 允许的 Host 列表，逗号分隔 | 空，不做额外限制 |
-| `TRUST_PROXY_HEADERS` | 是否信任反向代理的 `X-Forwarded-For`（用于登录限流按真实客户端计数） | `false`；仅在可信代理之后开启 |
-| `MAX_CONTENT_LENGTH` | 请求体大小上限（字节） | 1048576（1 MiB） |
-| `MAX_FORM_MEMORY_SIZE` | 表单内存上限（字节） | 262144（256 KiB） |
-| `MAX_FORM_PARTS` | 表单字段与文件数量上限 | 64 |
-| `DB_DIR` | 数据库与密钥存放目录 | 项目根目录；容器内为 `/app/data` |
-| `FLASK_HOST` | 本地运行时监听地址 | `127.0.0.1`；容器内为 `0.0.0.0` |
-| `PORT` | 本地运行时监听端口 | `5000` |
-| `FLASK_DEBUG` | 本地调试模式 | 关闭 |
-| `WORKERS` | Gunicorn 工作进程数（容器） | 2，范围 1–32 |
-| `THREADS` | 每个进程的线程数（容器） | 2，范围 1–64 |
-| `LOG_LEVEL` | Gunicorn 日志级别 | `info` |
-
-### `.env` 示例
-
-Docker Compose 会自动读取项目目录下的 `.env`：
-
-```ini
-# 管理员初始密码，只在首次初始化时生效
-ADMIN_PASSWORD='ReplaceWithYourStrongPass123!'
-
-# 通过 HTTPS 访问时改为 true
-COOKIE_SECURE=false
-
-# 固定域名访问时填写；保留 127.0.0.1 供容器健康检查
-# 例如 example.com,www.example.com,127.0.0.1
-TRUSTED_HOSTS=
-
-# 可选：显式指定至少 32 字符的会话密钥
-# SECRET_KEY='ReplaceWithA32CharacterRandomString'
+```yaml
+      - TRUST_PROXY_HEADERS=true
+      - WORKERS=4
+      - THREADS=4
 ```
 
-> `.env` 只对 Docker Compose 生效。本地运行请在终端中使用 `export` 或 `$env:`。
-> 更换 `SECRET_KEY` 会让所有已登录会话失效。多实例部署请显式设置相同的值，并共享同一个数据卷。
+只写进 `.env` 而不加进 `environment` 的值不会进入容器。修改后执行 `docker compose up -d` 重建容器。`SECRET_KEY_FILE` 与 `PORT` 只对本地 `python app.py` 有意义：容器内密钥固定写在 `/app/data/.secret_key`，gunicorn 固定监听 5000。
 
-## 日常运维
+### 使用指南
 
-| 操作 | 命令 |
-|---|---|
-| 查看运行状态 | `docker compose ps` |
-| 实时查看日志 | `docker compose logs -f --tail=100` |
-| 重启 | `docker compose restart` |
-| 停止（保留容器和数据） | `docker compose stop` |
-| 再次启动 | `docker compose start` |
-| 停止并删除容器（保留数据卷） | `docker compose down` |
-| 更新版本并重建 | `git pull && docker compose up -d --build` |
-| 删除容器和全部数据（危险） | `docker compose down -v` |
+#### 账号与登录
 
-**日志**：启动失败、页面报错、健康检查不通过时，先看 `docker compose logs --tail=80`。
+- 注册需要用户名、邮箱和密码。用户名为 3–20 个字符，只能包含字母、数字、下划线、点或连字符；密码为 8–128 个字符；邮箱必填且大小写不敏感唯一。
+- `admin` 与 `tourist` 是保留用户名，不能注册；用户名登录不区分大小写。
+- 勾选“记住我”会签发有效期 14 天的 remember Cookie；修改密码或管理员重置密码会递增账号的 `auth_version`，旧会话与 remember token 随即失效。
+- 被管理员封禁的账号无法登录；已登录的封禁用户会在下一次请求时被强制退出。
+- 登录页的“以游客身份浏览”按钮仅在 `allow_tourist` 为 `true` 时显示。游客使用共享的 `tourist` 账号，不能修改资料。
 
-**升级**：`git pull && docker compose up -d --build` 会保留 `.env` 和数据卷。用 ZIP 下载的用户可以重新下载并覆盖项目文件，但要保留原来的 `.env`。不要执行 `down -v`。
+#### 反馈与评论
 
-**备份**：
+- 点击顶部的“提一条”或首页浮动按钮发布反馈。标题 3–100 个字符，内容 10–1000 个字符。
+- 注册用户发布后立即公开；游客发布后进入待审核队列，通过前只有作者本人和管理员能看到。
+- 反馈详情页的评论框支持回复：点击某条评论的“回复”会带上 `parent_id`。评论 2–500 个字符，最多 5 层嵌套；支持 `Ctrl` / `Cmd` + `Enter` 提交。
+- 反馈作者或管理员/子管理员可以采纳一条评论，也可以取消采纳；同一反馈同时最多一条有效采纳评论。普通用户不能采纳自己的评论。
+- 删除为软删除。作者可以删除自己的反馈与评论；管理员和子管理员可以删除任意内容并恢复。游客不能执行删除。
 
-- 管理员在「系统设置」页点击「导出数据库」，可下载完整的 SQLite 文件，适合日常备份
-- Linux / macOS 还可以直接备份数据卷：
+#### 管理台
 
-```bash
-docker run --rm -v feedback-data:/data -v "$PWD":/backup alpine tar czf /backup/feedback-data-$(date +%F).tar.gz -C /data .
-```
+- “管理台”入口只对管理员和子管理员显示。页面分为“概览”“用户”“审核”“设置”，其中“设置”仅管理员可见。
+- 概览：用户数、反馈数、今日新增、待审核数量与占比、已删除/置顶数量，以及最近 10 条活动日志。
+- 用户：分页列出账号，可进入个人主页、编辑资料、封禁/解封；只有管理员可以授予或取消管理员、子管理员角色。没有管理员新建账号的入口，账号通过注册页创建。
+- 审核：按“待审核”“已拒绝”“已删除”查看游客反馈，执行通过、拒绝或恢复。
+- 设置：修改平台名称（1–80 个字符）、是否允许游客登录、是否允许游客评论、系统时区；页面提供“导出数据库”按钮。服务端接受任意合法的 `pytz` 时区，页面下拉框列出 6 个常用时区。默认值为平台名称“反馈平台”、两个游客开关均为 `true`、时区 `Asia/Shanghai`；修改后写入 `settings` 表并立即生效。
+- 时间显示与“今日”统计按设置中的时区计算，默认 `Asia/Shanghai`。
 
-**迁移到新服务器**：复制整个 `feedback-data` 数据卷（包含数据库和自动生成的会话密钥），再启动新容器即可；如果只迁移数据库文件，用户需要重新登录。迁移后记得同步 `.env` 中的其他配置。
+#### 状态与时间
 
-**开机自启**：Compose 已设置 `restart: unless-stopped`，Docker 服务启动后容器会自动恢复。Windows / macOS 需要 Docker Desktop 随系统启动。
+反馈状态由字段推导，不单独存储：
 
-## 项目结构
+| 显示状态 | 条件 |
+|:---|:---|
+| 待受理 | 未删除，非待审核/已拒绝，且没有有效采纳评论 |
+| 已解决 | 存在有效采纳评论 |
+| 待审核 | 游客反馈，`is_approved IS NULL`，未删除 |
+| 已阻止 | 游客反馈，`is_approved = 0`，未删除 |
+| 已删除 | `is_deleted = 1` |
+| 置顶 | `is_pinned = 1`，可与上述状态同时出现 |
+
+列表按“置顶优先、创建时间倒序”排序，每页 10 条；用户管理每页 10 个账号。
+
+### API 与路由
+
+项目是服务端渲染应用，没有独立的 JSON API；除 `/healthz` 与 `/static/*` 外均返回 HTML 或重定向。所有 POST 请求都经过 CSRF 校验。
+
+| 方法 | 路径 | 权限 | 说明 |
+|:---|:---|:---|:---|
+| GET | `/healthz` | 公开 | 执行 `SELECT 1` 检查数据库；正常返回 `{"status":"ok"}`，异常返回 503 |
+| GET | `/`、`/index` | 登录 | 反馈台账；管理员/子管理员可加 `include_pending=true` 或 `include_deleted=true` |
+| GET, POST | `/login` | 公开 | 登录；`next` 仅允许站内路径 |
+| POST | `/tourist-login` | 公开 | 以 `tourist` 账号登录，要求 `allow_tourist = true` |
+| GET, POST | `/register` | 公开 | 注册普通用户 |
+| POST | `/logout` | 登录 | 注销 |
+| GET | `/user/<username>` | 登录 | 用户主页；用户名大小写不敏感 |
+| GET, POST | `/edit-profile` | 登录 | 编辑自己的资料与密码；游客禁止 |
+| GET | `/admin/users` | 管理员、子管理员 | 用户列表，分页 |
+| GET, POST | `/admin/user/<int:user_id>/edit` | 管理员、子管理员 | 编辑用户；子管理员只能操作普通用户 |
+| GET, POST | `/admin/user/<int:user_id>/ban` | 管理员、子管理员 | 填写原因并封禁；不能封禁自己或管理员，子管理员也不能封禁其他管理账号 |
+| POST | `/admin/user/<int:user_id>/unban` | 管理员、子管理员 | 解除封禁 |
+| POST | `/admin/user/<int:user_id>/promote/<role>` | 管理员 | `role` 为 `admin` 或 `sub_admin` |
+| POST | `/admin/user/<int:user_id>/demote` | 管理员 | 取消管理员或子管理员角色 |
+| GET, POST | `/create` | 登录 | 发布反馈；游客需要 `allow_tourist = true` |
+| GET, POST | `/post/<int:id>` | 登录 | 反馈详情；POST 提交评论。待审核/已拒绝/已删除内容仅作者与管理员/子管理员可见 |
+| POST | `/post/<int:post_id>/delete` | 登录 | 作者或管理员/子管理员；游客禁止 |
+| POST | `/post/<int:post_id>/pin` | 管理员、子管理员 | 置顶；已删除或未通过审核的游客反馈不能置顶 |
+| POST | `/post/<int:post_id>/unpin` | 管理员、子管理员 | 取消置顶 |
+| POST | `/post/<int:post_id>/restore` | 管理员、子管理员 | 恢复已删除的反馈 |
+| POST | `/comment/<int:id>/delete` | 登录 | 评论作者或管理员/子管理员；游客禁止 |
+| POST | `/comment/<int:id>/restore` | 管理员、子管理员 | 恢复已删除的评论 |
+| POST | `/comment/<int:id>/accept` | 登录 | 反馈作者或管理员/子管理员；游客禁止；不能采纳自己的评论（管理员/子管理员除外） |
+| POST | `/comment/<int:id>/cancel-accept` | 登录 | 反馈作者或管理员/子管理员；游客禁止 |
+| POST | `/post/<int:post_id>/approve` | 管理员、子管理员 | 通过游客反馈审核 |
+| POST | `/post/<int:post_id>/reject` | 管理员、子管理员 | 拒绝游客反馈，同时取消置顶 |
+| GET | `/admin/pending-posts` | 管理员、子管理员 | `status=pending`、`rejected` 或 `deleted`，默认 `pending` |
+| GET | `/admin/dashboard` | 管理员、子管理员 | 管理台概览 |
+| GET, POST | `/admin/settings` | 管理员 | 系统设置与数据库导出入口 |
+| POST | `/admin/export-database` | 管理员 | 下载 `feedback_backup_YYYYmmdd_HHMMSS.db` |
+
+错误页覆盖 400、403、404、413、500；Host 不被信任时也会返回带内容的 400 页面。
+
+### 安全设计
+
+- **CSRF** — `CSRFProtect(app)` 全局启用，所有修改型表单都带 `csrf_token`；`WTF_CSRF_TIME_LIMIT = 3600` 秒。
+- **登录限流** — 按“客户端地址 + 用户名”记录失败，15 分钟内失败 5 次后拒绝登录；成功登录会清除该键。默认取 `request.remote_addr`，只有 `TRUST_PROXY_HEADERS=true` 时才读取 `X-Forwarded-For`，并取最右一跳、校验 IP 格式。
+- **会话** — 会话 Cookie 名为 `feedback_session`，`HttpOnly`、`SameSite=Lax`，`COOKIE_SECURE=true` 时加 `Secure`；remember Cookie 有效期 14 天。会话 ID 包含 `auth_version`，修改密码后旧会话和 remember token 失效。
+- **开放重定向防护** — 登录后的 `next` 必须是以 `/` 开头的站内路径，拒绝带 scheme、netloc、`//` 或反斜杠的值。
+- **XSS** — Jinja2 自动转义；`nl2br` 过滤器先 `escape` 再把换行替换为 `<br>`，不会把用户内容当作 HTML 渲染。
+- **Host 校验** — 设置 `TRUSTED_HOSTS` 后，非白名单 Host 返回 400；错误页有独立 URL 构建兜底，避免不可信 Host 下模板抛异常。
+- **安全响应头** — `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`、`Cross-Origin-Opener-Policy: same-origin`、`X-Permitted-Cross-Domain-Policies: none`；动态页面额外设置 `Cache-Control: no-store, private`。CSP 为 `base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`。
+- **请求上限** — 默认 1 MiB 请求体、256 KiB 表单内存、64 个表单分片；超限返回 413。
+- **数据库不变量** — SQLite 触发器阻止“同时是管理员和子管理员”、游客获得管理权限、系统账号改名、跨帖父子评论、非法置顶与非法采纳；部分唯一索引保证每个反馈最多一条有效采纳评论。
+- **最小权限运行** — 容器以非 root 用户 `flask` 运行，根文件系统只读，`cap_drop: ALL`，`no-new-privileges`，`pids_limit: 100`，`/tmp` 为 64 MiB tmpfs，CPU/内存限制为 0.5 核 / 512 MiB。
+- **文件权限** — 数据目录以 `0700` 创建，数据库文件在 POSIX 上尝试设为 `0600`，自动生成的 `.secret_key` 为 `0600`。
+- **无文件上传入口** — 应用没有上传接口；当前 CSP 未限制 `script-src`，模板中仍有少量内联脚本，若需要严格 CSP 需先改造这些脚本。
+
+### 项目结构
+
+<details>
+<summary>展开目录树</summary>
 
 ```text
 .
-├── app.py                 # 应用工厂、路由、请求钩子与安全响应头
-├── config.py              # 配置项、环境变量解析与会话密钥管理
-├── models.py              # SQLite 建表与迁移、数据模型、业务约束
-├── forms.py               # WTForms 表单与校验规则
-├── templates/             # Jinja2 模板（含 admin/ 后台页面与错误页）
-├── static/css/style.css   # 自定义样式
-├── tests/test_app.py      # 回归测试
-├── Dockerfile
-├── docker-compose.yml
-├── docker-entrypoint.sh   # 容器启动脚本：校验参数、初始化数据库、启动 Gunicorn
-├── AUDIT_REPORT.md        # 代码审计报告：修复项、验证结果与残余风险
-├── requirements.txt
-└── LICENSE                # GPL-3.0
+├── app.py                     # 应用工厂、路由、请求钩子、安全响应头、错误页
+├── config.py                  # 配置项、环境变量解析、会话密钥加载/生成
+├── models.py                  # SQLite 建表与幂等迁移、数据模型、触发器与索引
+├── forms.py                   # WTForms 表单与长度校验的单一真源
+├── timeutils.py               # ISO 时间解析，非法输入返回 None
+├── templates/
+│   ├── base.html              # 布局、导航、页脚
+│   ├── index.html             # 反馈台账
+│   ├── post.html              # 反馈详情与评论树
+│   ├── create_post.html
+│   ├── login.html
+│   ├── register.html
+│   ├── user_profile.html
+│   ├── edit_profile.html
+│   ├── admin/
+│   │   ├── dashboard.html
+│   │   ├── users.html
+│   │   ├── edit_user.html
+│   │   ├── ban_user.html
+│   │   ├── pending_posts.html
+│   │   └── settings.html
+│   └── 400.html · 403.html · 404.html · 413.html · 500.html
+├── static/
+│   ├── css/issue.css
+│   └── js/
+│       ├── paper.js           # 表单防重复提交、页面交互
+│       └── passport.js        # 密码显隐
+├── tests/
+│   ├── test_app.py            # 主流程、权限、数据库不变量、安全响应头
+│   ├── test_login_rate_limit.py
+│   ├── test_p1_*.py           # 鉴权覆盖、Host、导出清理、表单长度等回归
+│   ├── test_identifier_guard.py
+│   └── js/                    # 无浏览器 DOM 桩的 Node 测试
+├── .github/
+│   ├── workflows/ci.yml       # ruff、unittest、pip-audit
+│   ├── ISSUE_TEMPLATE/
+│   └── PULL_REQUEST_TEMPLATE.md
+├── Dockerfile                 # python:3.12-slim，非 root，HEALTHCHECK
+├── docker-compose.yml         # 5000 端口、feedback-data 数据卷、只读根文件系统
+├── docker-entrypoint.sh       # 校验参数、生成密钥、初始化数据库、启动 gunicorn
+├── requirements.txt           # 运行时依赖，固定版本与哈希
+├── requirements-dev.txt       # ruff
+├── ruff.toml
+├── .env.example
+├── SECURITY.md
+├── CONTRIBUTING.md
+├── CHANGELOG.md
+├── CODE_OF_CONDUCT.md
+├── AUDIT_REPORT.md
+└── LICENSE                    # GPL-3.0
 ```
 
-技术栈：Python 3.12、Flask 3、Flask-Login、Flask-WTF / WTForms、SQLite（WAL 模式）、Jinja2、Tailwind CSS（CDN）、Gunicorn、Docker。
+</details>
 
-> 页面通过 CDN 加载 Tailwind CSS 和 Inter 字体。完全离线部署时需要将这两个资源本地化，并相应调整 CSP 配置。
+技术栈：Python 3.12（Docker 镜像）、Flask 3.1.3、Flask-Login、Flask-WTF/WTForms、SQLite（WAL）、Jinja2、pytz、Gunicorn。前端为服务端模板加本地 CSS/JavaScript，没有构建步骤，也不依赖 CDN。
 
-## 运行测试
+### 常见问题
 
-```bash
-python -m unittest discover -s tests -v
-```
+**启动时报 `ADMIN_PASSWORD is missing a value` 或“至少需要 12 个字符”**
 
-测试使用临时目录和临时数据库，不会影响本地数据。当前覆盖权限边界、游客审核、评论嵌套、数据库触发器、旧库迁移、密码与会话失效、CSRF、XSS 过滤、开放重定向、备份导出、安全响应头等场景。
-
-## 安全说明
-
-已经实现的安全措施：
-
-- 修改型表单与路由均启用 CSRF 保护
-- 登录后的 `next` 参数仅允许站内跳转
-- 密码修改会使旧会话和 remember token 失效
-- 系统账号与管理员角色受模型层和 SQLite 触发器双重约束
-- 子管理员不能横向管理管理员或其他子管理员
-- 评论父子关系必须属于同一帖子；每个帖子最多一条有效采纳评论
-- 删除或拒绝帖子时，原子清理不再合法的置顶 / 采纳状态
-- 动态页面启用基础 CSP 及点击劫持、类型嗅探、Referrer、Permissions 等安全响应头
-- 默认限制请求体、表单内存和表单字段数量
-- 登录失败限流：按来源地址滑动窗口计数，15 分钟内失败 5 次后拒绝登录
-- 数据库目录、文件与自动生成的密钥文件尽量使用最小权限
-
-公网部署前建议：
-
-- 使用 HTTPS 反向代理或 WAF，开启 HSTS 和访问日志
-- 应用已内置登录失败限流（同一来源地址 15 分钟内失败 5 次即拒绝登录）；反向代理部署请设置 `TRUST_PROXY_HEADERS=true`，否则所有客户端共用代理地址计数，限流会退化为全局限流
-- 修改默认管理员密码，并妥善保管 `.env`
-- 关闭不需要的游客访问或游客评论
-- 定期导出数据库备份，并测试恢复流程
-- 如需严格 CSP，请本地化 Tailwind 与字体资源，并移除内联 JavaScript
-
-更完整的审计结论、修复项与残余风险见 [`AUDIT_REPORT.md`](AUDIT_REPORT.md)。
-
-## 常见问题
-
-### 部署相关
-
-**提示 `docker: command not found` / `docker 不是内部或外部命令`**
-
-Docker 未安装或未加入 PATH。安装 Docker Desktop（Windows / macOS）或 Docker Engine（Linux），安装后重新打开终端。
-
-**提示 `Cannot connect to the Docker daemon`**
-
-Docker 后台服务没有运行。Windows / macOS 请启动 Docker Desktop，等状态变为 Engine running；Linux 执行 `sudo systemctl start docker`。
-
-**提示 `docker: 'compose' is not a docker command`**
-
-Compose v2 未安装。升级 Docker Desktop，或按官方文档安装 Compose 插件。旧版 `docker-compose` 命令与本文写法不同，建议直接升级。
-
-**Linux 提示 `permission denied while trying to connect to the Docker daemon`**
-
-当前用户没有 Docker 权限。执行 `sudo usermod -aG docker $USER`，然后注销并重新登录；或者临时在命令前加 `sudo`。
-
-**提示 `required variable ADMIN_PASSWORD is missing a value`**
-
-`docker-compose.yml` 每次执行都需要读取该变量。请在项目目录创建 `.env` 并写入 `ADMIN_PASSWORD`，而不是只在某个终端里 `export`。
-
-**日志提示 `ADMIN_PASSWORD 至少需要 12 个字符`**
-
-初始密码太短，容器会在初始化阶段退出。修改 `.env` 后重新执行 `docker compose up -d --build`。如果之前已经生成过数据库，需要先确认管理员是否已创建；已创建后该变量不再生效。
-
-**提示 `port is already allocated` / 端口被占用**
-
-5000 端口被其他程序占用。可以：
-
-- 修改 `docker-compose.yml` 中的映射为 `"8080:5000"`，执行 `docker compose up -d`，然后访问 `http://localhost:8080`
-- 或找出占用进程：macOS / Linux `lsof -i :5000`，Windows `netstat -ano | findstr :5000`
-
-macOS 的「隔空播放接收器」经常占用 5000 端口，可在「系统设置 → 通用 → 隔空投送与接力」中关闭。本地运行也可以换端口：`PORT=5001 python app.py`（Windows：`$env:PORT=5001; python app.py`）。
-
-**容器一直 `Restarting` 或 `Exited`**
-
-先看日志：`docker compose logs --tail=80`。常见原因包括 `ADMIN_PASSWORD` 缺失或过短、`SECRET_KEY` 显式设置但不足 32 字符、端口冲突。修复后执行 `docker compose up -d --build`。
-
-**配置 `TRUSTED_HOSTS` 后容器显示 `unhealthy`**
-
-容器健康检查访问的是 `http://127.0.0.1:5000/healthz`。设置 `TRUSTED_HOSTS` 时必须在列表里保留 `127.0.0.1`，否则健康检查会被拒绝。修改 `.env` 后执行 `docker compose up -d` 生效。
-
-**拉取镜像很慢或超时**
-
-首次构建需要从 Docker Hub 下载 Python 镜像。可在 Docker Desktop 中配置镜像加速器或网络代理，然后重新执行 `docker compose up -d --build`。
-
-**其他设备打不开页面**
-
-确认使用服务器 IP 而不是 `localhost`，检查云安全组、系统防火墙和 Windows 防火墙是否放行 5000；如果为了 HTTPS 把端口改成了 `127.0.0.1:5000:5000`，则只能通过反向代理访问。
-
-**页面没有样式**
-
-页面依赖 `cdn.tailwindcss.com` 和 `fonts.googleapis.com`。请确认网络可访问；内网或离线环境需要本地化这两个资源。
-
-### 使用相关
-
-**登录页看不到「游客登录」按钮**
-
-游客访问已关闭。管理员登录后在「系统设置」中开启「允许游客访问」。
+首次建库必须提供 `ADMIN_PASSWORD`，且长度不少于 12。Docker 部署请写入 `.env`；即使数据库已经存在，`docker-compose.yml` 的 `:?` 语法仍要求该变量非空，只是此时不会再改密码。`SECRET_KEY` 若显式设置但少于 32 个字符，也会拒绝启动。
 
 **修改了 `.env` 里的 `ADMIN_PASSWORD`，但管理员密码没变**
 
-该变量只在数据库首次初始化时使用。已有管理员后，请登录后在「修改个人信息」中改密码。
+该变量只在数据库中没有 `admin` 时生效。已有管理员后，请登录“编辑资料”修改密码；忘记密码且没有其他管理员时，只能改数据库或删除数据重新初始化。
 
-**忘记管理员密码怎么办**
+**设置 `TRUSTED_HOSTS` 后容器显示 `unhealthy`**
 
-平台没有内置找回入口。若还有其他管理员账号，可由其重置；否则只能修改数据库或删除数据卷重新初始化（会丢失数据）。建议初始化后立即妥善保存密码。
+容器健康检查访问 `http://127.0.0.1:5000/healthz`。`TRUSTED_HOSTS` 必须保留 `127.0.0.1`，例如 `example.com,www.example.com,127.0.0.1`，否则健康检查会被 Host 校验拒绝。
 
-**修改密码后为什么被登出了**
+**在 `.env` 里设置了 `TRUST_PROXY_HEADERS` 或 `WORKERS`，但没有生效**
 
-这是安全设计：密码修改会让旧会话和 remember token 失效，需要重新登录。
+`docker-compose.yml` 没有透传这些变量。请把它们加进 compose 的 `environment`（见[配置项](#配置项)），再执行 `docker compose up -d`。反向代理后开启 `TRUST_PROXY_HEADERS=true` 时，要确认代理把真实客户端地址追加到 `X-Forwarded-For` 末尾。
 
-### 数据相关
+**打开页面一直跳登录，或登录页没有“游客登录”按钮**
 
-**数据保存在哪里**
+这是预期行为：除登录、注册、游客登录和健康检查外，所有页面都要求登录。需要免注册访问时，在“设置”中开启“允许游客登录”，登录页才会显示“以游客身份浏览”。开启 `COOKIE_SECURE=true` 后必须通过 HTTPS 访问，否则无法登录；端口 5000 被占用时可改为 `"8080:5000"`，或 macOS 关闭占用 5000 的“隔空播放接收器”。
 
-Docker 部署在 `feedback-data` 数据卷中（容器内 `/app/data`），本地运行在项目根目录的 `feedback.db` 和 `.secret_key`。容器删除不会丢数据，只有 `docker compose down -v` 会删除数据卷。
+### 贡献与许可
 
-**如何完全重置**
-
-Docker：`docker compose down -v`，然后重新执行 `docker compose up -d --build`。本地运行：停止程序，删除 `feedback.db`、`feedback.db-wal`、`feedback.db-shm`、`.secret_key`，再重新启动。两种方式都会丢失全部数据，操作前请先备份。
-
-**SQLite 能支撑多大的访问量**
-
-适合小团队、社区内部使用。项目启用了 WAL 和 30 秒锁等待，日常几十人使用没有问题；如果预期高并发或数据量很大，建议改用专业数据库或做进一步架构调整。
-
-**如何升级到新版本**
-
-见 [日常运维](#日常运维)。升级前先导出数据库备份，升级时不要执行 `down -v`。
-
-## 参与贡献
-
-**提 Issue**
-
-用 [Bug 反馈](.github/ISSUE_TEMPLATE/bug_report.yml) 或 [功能建议](.github/ISSUE_TEMPLATE/feature_request.yml) 模板，写清版本（见 [`CHANGELOG.md`](CHANGELOG.md) 顶部）、复现步骤、期望结果与实际结果，并附一小段启动日志。贴日志前请删掉 `SECRET_KEY`、`ADMIN_PASSWORD`、反馈正文与他人联系方式——这些内容一旦公开即可被利用或侵犯隐私。
-
-**提 PR**
-
-先开 Issue 说清动机，再从 `main` 切 `fix/…`、`feat/…` 分支；PR 描述按 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) 填写，命令输出贴原文，不写「已测试」。
-
-**代码风格与测试**
-
-沿用现有模块划分（`app.py` 路由与视图、`models.py` 数据访问、`forms.py` 表单校验、`config.py` 配置、`timeutils.py` 时间处理），Python 3.11；注释与用户可见文案用中文，同一个概念不要在新代码里另造同义词。提交前跑：
+- 提交 Issue 请使用 [Bug 反馈](.github/ISSUE_TEMPLATE/bug_report.yml) 或 [功能建议](.github/ISSUE_TEMPLATE/feature_request.yml) 模板，附版本、复现步骤、期望结果与实际结果。贴日志前删除 `SECRET_KEY`、`ADMIN_PASSWORD`、反馈正文与他人信息。
+- PR 请从 `main` 切出 `fix/…` 或 `feat/…` 分支，按 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) 填写；数据库结构变更必须在 `models.py` 的 `init_db()` 中幂等升级。
+- 提交前运行：
 
 ```bash
 python -m compileall -q .
 python -m ruff check .
+python -m ruff format --check .
 python -m unittest discover -s tests -v
 ```
 
-`ruff check .` 的口径钉在 [`ruff.toml`](ruff.toml)；当前快照实测 `All checks passed!`，测试实测 `Ran 87 tests ... OK`。
+`ruff` 仅覆盖 Python 文件（`ruff.toml` 排除了 Markdown）。CI 在 Python 3.11 上执行 lint、单元测试与 `pip-audit`；JS 回归测试可直接运行 `node tests/js/paper_escape.test.mjs` 与 `node tests/js/passport_guard.test.mjs`。
 
-**行为准则**
+- 安全问题不要开公开 Issue，请按 [`SECURITY.md`](SECURITY.md) 私密上报。参与讨论即视为同意遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
+- 本项目采用 GPL-3.0 许可证，详见 [`LICENSE`](LICENSE)。
 
-参与 issue、PR、评审与讨论即视为同意遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。行为准则事件不要写成公开细节，请按该文件的报告入口提交；安全问题不要开公开 issue，请按 [`SECURITY.md`](SECURITY.md) 私密上报。
+<a id="english"></a>
+## English
 
-## 许可证
+### Overview
 
-本项目采用 GPL-3.0 许可证，详见 [`LICENSE`](LICENSE)。
+Feedback Platform is a feedback ledger and lightweight ticket system built with Flask and SQLite. Registered users publish immediately, while posts from the shared `tourist` account wait in a moderation queue until an administrator or sub-administrator approves them. Every post has an ID, a derived status, a threaded discussion, and at most one accepted answer. The application runs as a single Docker container and stores everything in one SQLite file, so no separate database service is required.
+
+### Features
+
+- **Guest submissions with moderation** — Tourist posts have `is_approved = NULL` and are visible only to their author and staff until approved; rejected posts remain available in a dedicated view.
+- **Four-role model** — Administrator, sub-administrator, regular user, and a shared tourist account. Role rules are enforced in the model layer and by SQLite triggers.
+- **Threaded comments and one accepted answer** — Replies nest up to `MAX_COMMENT_DEPTH = 5`; each post can have at most one active accepted comment, which marks the post as solved.
+- **Soft deletion and restore** — Posts and comments are soft-deleted. Staff can inspect and restore them, and deleted comments keep a placeholder so reply threads remain readable.
+- **Admin console** — Dashboard counters for users, posts, today's activity, pending moderation, deleted and pinned posts, plus the 10 most recent activity log entries. Includes user editing, bans, role changes, guest moderation, and platform settings.
+- **Database export** — Administrators download a timestamped `.db` snapshot created through the SQLite backup API; the temporary file is removed after the response finishes.
+- **Security defaults** — Global CSRF protection, security headers, Host validation, login rate limiting, session invalidation on password change, and request/form size limits.
+- **Single-file storage** — SQLite with WAL mode, foreign keys, and a 30-second busy timeout; backup and migration involve one file.
+- **CI gates** — GitHub Actions runs `ruff check`, `ruff format --check`, `unittest`, and `pip-audit`.
+
+### Roles and workflow
+
+#### Permissions
+
+| Capability | Tourist `tourist` | Regular user | Sub-admin | Admin |
+|:---|:---|:---|:---|:---|
+| Browse the ledger and post details after login | Yes | Yes | Yes | Yes |
+| Submit a post | Yes, requires review | Yes, published immediately | Yes | Yes |
+| Comment and reply | Controlled by `allow_tourist_comment` | Yes | Yes | Yes |
+| Edit own profile | No | Yes | Yes | Yes |
+| Edit a regular user's profile | No | No | Yes | Yes |
+| Delete own posts or comments | No | Yes | Yes | Yes |
+| Delete anyone's posts or comments | No | No | Yes | Yes |
+| Accept or unaccept a comment | No | Only on own posts, and not own comments | Any post | Any post |
+| Pin, restore, or review guest posts | No | No | Yes | Yes |
+| Ban regular users | No | No | Yes | Yes |
+| Change user roles | No | No | No | Yes |
+| Platform settings and database export | No | No | No | Yes |
+
+Additional constraints:
+
+- Every non-public route requires authentication; anonymous requests are redirected to `/login`. The only public endpoints are `/healthz`, `/login`, `/register`, `/tourist-login`, and `/static/*`.
+- `admin` and `tourist` are system accounts. `admin` cannot be renamed, demoted, or banned. `tourist` cannot be renamed or granted admin roles.
+- Sub-administrators can edit and ban regular users only. They cannot manage administrators or other sub-administrators, change roles, open settings, or export the database.
+- Tourists cannot edit their profile, delete posts or comments, or accept/unaccept comments. Guest posting checks `allow_tourist`; guest commenting checks both `allow_tourist` and `allow_tourist_comment`.
+- Administrators cannot remove their own admin role or ban themselves.
+
+#### Post lifecycle
+
+```mermaid
+flowchart TD
+    L["Login page"] -->|"Tourist login"| T["Shared tourist account"]
+    L -->|"Register / sign in"| U["Regular user"]
+
+    T --> TP["Submit post<br/>is_approved = NULL"]
+    U --> UP["Submit post<br/>is_approved = true"]
+
+    TP --> R{"Admin / sub-admin review"}
+    R -->|"Approve"| PUB["Visible in the ledger"]
+    R -->|"Reject"| REJ["Rejected<br/>author and staff only"]
+
+    UP --> PUB
+    PUB --> C["Comments / replies<br/>up to 5 levels"]
+    REJ --> C
+    C --> A["Post author or staff accepts one comment"]
+    A --> S["Status: solved"]
+    PUB -->|"Soft delete"| DEL["Deleted<br/>staff can restore"]
+    S -->|"Soft delete"| DEL
+```
+
+### Quick start
+
+#### Docker Compose (recommended)
+
+Requirements: Docker Engine and Compose v2; `docker compose version` must work.
+
+```bash
+git clone https://github.com/Qianxia666/feedback-platform.git
+cd feedback-platform
+
+cat > .env <<'EOF'
+ADMIN_PASSWORD='ReplaceWithAStrongPass123!'
+EOF
+
+docker compose up -d --build
+docker compose ps
+curl -fsS http://127.0.0.1:5000/healthz
+```
+
+`ADMIN_PASSWORD` must be at least 12 characters. It is used only when the database is first initialized to create the `admin` account. When the health check returns `{"status":"ok"}`, open <http://localhost:5000> and sign in as `admin` with that password.
+
+Inspect startup logs with:
+
+```bash
+docker compose logs --tail=80
+```
+
+The first build downloads the `python:3.12-slim` image and installs dependencies; duration depends on your network.
+
+#### Run locally
+
+Python 3.11+ is required. The Docker image uses Python 3.12.
+
+```bash
+git clone https://github.com/Qianxia666/feedback-platform.git
+cd feedback-platform
+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+export ADMIN_PASSWORD='ReplaceWithAStrongPass123!'
+python app.py
+```
+
+Windows PowerShell:
+
+```powershell
+git clone https://github.com/Qianxia666/feedback-platform.git
+cd feedback-platform
+
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+$env:ADMIN_PASSWORD = "ReplaceWithAStrongPass123!"
+python app.py
+```
+
+The development server listens on `127.0.0.1:5000`. To expose it on a LAN:
+
+```bash
+FLASK_HOST=0.0.0.0 python app.py
+```
+
+Running locally does not read `.env`. The database and auto-generated key live in `feedback.db` and `.secret_key` in the project root. Removing them wipes all data, and the next start requires `ADMIN_PASSWORD` again.
+
+#### Administrator bootstrap
+
+- On first start, `init_db()` creates `admin` with email `admin@example.com` and the password from `ADMIN_PASSWORD`. Passwords shorter than 12 characters cause startup to fail.
+- A shared `tourist` account is created with a random password. If it is missing, tourist login recreates it.
+- Once an `admin` row exists, changing `ADMIN_PASSWORD` has no effect. Sign in and use “Edit profile” to change the password; the current password is required and the session ends after a successful change.
+- There is no password recovery flow. Without another administrator, recovery requires editing the database or deleting the data and reinitializing.
+
+### Configuration
+
+| Variable | Default | Description |
+|:---|:---|:---|
+| `ADMIN_PASSWORD` | None; required on first start | Password for the initial `admin` account; at least 12 characters |
+| `SECRET_KEY` | Generated automatically | At least 32 characters when set explicitly; otherwise read from or written to `SECRET_KEY_FILE` |
+| `SECRET_KEY_FILE` | `$DB_DIR/.secret_key` | Path for the generated key; must be a regular file with mode `0600`. The container entrypoint always uses `/app/data/.secret_key` |
+| `DB_DIR` | Project root; `/app/data` in the container | Directory holding the SQLite database and session key |
+| `COOKIE_SECURE` | `false` | When `true`, session and remember cookies are sent over HTTPS only |
+| `TRUSTED_HOSTS` | Empty | Comma-separated Host allowlist; no Host validation when empty |
+| `TRUST_PROXY_HEADERS` | `false` | When `true`, login rate limiting uses the rightmost `X-Forwarded-For` address |
+| `MAX_CONTENT_LENGTH` | `1048576` | Request body limit in bytes (1 MiB) |
+| `MAX_FORM_MEMORY_SIZE` | `262144` | Form parsing memory limit in bytes (256 KiB) |
+| `MAX_FORM_PARTS` | `64` | Maximum number of form parts |
+| `FLASK_HOST` | `127.0.0.1`; `0.0.0.0` in the container | Used only by `python app.py`; gunicorn binds in the container |
+| `PORT` | `5000` | Used only by `python app.py`; gunicorn always listens on 5000 in the container |
+| `FLASK_DEBUG` | `0` | In the container, `1` switches to `python app.py`; local debugging only |
+| `WORKERS` | `2` | Gunicorn worker count, 1–32 |
+| `THREADS` | `2` | Threads per worker, 1–64 |
+| `LOG_LEVEL` | `info` | Gunicorn log level: `debug`, `info`, `warning`, `error`, or `critical` |
+
+`docker-compose.yml` currently passes only `SECRET_KEY`, `ADMIN_PASSWORD`, `COOKIE_SECURE`, `MAX_CONTENT_LENGTH`, `TRUSTED_HOSTS`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_HOST`, and `DB_DIR` into the container. To override `WORKERS`, `THREADS`, `LOG_LEVEL`, `TRUST_PROXY_HEADERS`, `MAX_FORM_MEMORY_SIZE`, or `MAX_FORM_PARTS`, append entries to the existing compose `environment` list:
+
+```yaml
+      - TRUST_PROXY_HEADERS=true
+      - WORKERS=4
+      - THREADS=4
+```
+
+Values placed only in `.env` are not visible inside the container. Recreate the container with `docker compose up -d` after changing them. `SECRET_KEY_FILE` and `PORT` only affect a local `python app.py` run: the container entrypoint fixes the key at `/app/data/.secret_key`, and gunicorn always listens on 5000.
+
+### Usage
+
+#### Accounts and sign-in
+
+- Registration requires a username, email address, and password. Usernames are 3–20 characters and may contain letters, digits, underscores, dots, or hyphens. Passwords are 8–128 characters. Email is required and unique case-insensitively.
+- `admin` and `tourist` are reserved names. Username login is case-insensitive.
+- “Remember me” issues a 14-day remember cookie. Changing a password, whether by the user or an administrator, increments `auth_version` and invalidates existing sessions and remember tokens.
+- Banned accounts cannot sign in. A signed-in user who gets banned is logged out on the next request.
+- The “Continue as tourist” button appears only when `allow_tourist` is `true`. Tourists share the `tourist` account and cannot edit its profile.
+
+#### Posts and comments
+
+- Use “New post” in the top bar or the floating button on the home page. Titles are 3–100 characters; bodies are 10–1000 characters.
+- Regular users publish immediately. Tourist posts enter the moderation queue and are visible only to their author and staff until approved.
+- On a post page, “Reply” fills the hidden `parent_id`. Comments are 2–500 characters and nest up to 5 levels. `Ctrl` / `Cmd` + `Enter` submits the comment form.
+- The post author or staff can accept one comment and cancel acceptance. A post has at most one active accepted comment. Regular users cannot accept their own comments.
+- Deletion is soft. Authors can delete their own posts and comments; staff can delete and restore anything. Tourists cannot delete content.
+
+#### Admin console
+
+- The “Admin” entry is visible to administrators and sub-administrators. Tabs are Overview, Users, Review, and Settings; Settings is admin-only.
+- Overview shows user and post counts, today's new users and posts, pending moderation and its share, deleted/pinned counts, and the 10 most recent activity entries.
+- Users lists accounts with pagination. Staff can open profiles, edit accounts, and ban/unban. Only administrators can grant or revoke admin and sub-admin roles. There is no admin-side account creation; accounts come from the registration page.
+- Review provides pending, rejected, and deleted views for tourist posts, with approve, reject, and restore actions.
+- Settings edits the platform name (1–80 characters), guest login, guest commenting, and the system timezone. The same page offers database export. The server accepts any valid `pytz` timezone; the form lists six common ones. Defaults are the name “反馈平台”, both guest switches `true`, and `Asia/Shanghai`; changes are written to the `settings` table and take effect immediately.
+- Displayed times and “today” statistics use the configured timezone, defaulting to `Asia/Shanghai`.
+
+#### Derived statuses
+
+| Status | Condition |
+|:---|:---|
+| Open | Not deleted, not pending/rejected, and no active accepted comment |
+| Solved | Has an active accepted comment |
+| Pending review | Tourist post with `is_approved IS NULL`, not deleted |
+| Blocked | Tourist post with `is_approved = 0`, not deleted |
+| Deleted | `is_deleted = 1` |
+| Pinned | `is_pinned = 1`; may coexist with the statuses above |
+
+Lists sort pinned posts first, then by creation time descending. Posts and users are paginated at 10 per page.
+
+### Routes
+
+The application renders HTML; there is no separate JSON API. Except for `/healthz` and `/static/*`, every endpoint returns HTML or a redirect. All POST requests are CSRF-protected.
+
+| Method | Path | Access | Purpose |
+|:---|:---|:---|:---|
+| GET | `/healthz` | Public | Runs `SELECT 1`; returns `{"status":"ok"}` or 503 |
+| GET | `/`, `/index` | Signed in | Feedback ledger; staff may pass `include_pending=true` or `include_deleted=true` |
+| GET, POST | `/login` | Public | Sign in; `next` must be a local path |
+| POST | `/tourist-login` | Public | Sign in as `tourist`; requires `allow_tourist = true` |
+| GET, POST | `/register` | Public | Register a regular user |
+| POST | `/logout` | Signed in | Sign out |
+| GET | `/user/<username>` | Signed in | User profile; username lookup is case-insensitive |
+| GET, POST | `/edit-profile` | Signed in | Edit own profile and password; tourists are rejected |
+| GET | `/admin/users` | Admin, sub-admin | Paginated user list |
+| GET, POST | `/admin/user/<int:user_id>/edit` | Admin, sub-admin | Edit a user; sub-admins are limited to regular users |
+| GET, POST | `/admin/user/<int:user_id>/ban` | Admin, sub-admin | Ban with a reason; cannot target self or an admin, and sub-admins cannot target other staff accounts |
+| POST | `/admin/user/<int:user_id>/unban` | Admin, sub-admin | Unban |
+| POST | `/admin/user/<int:user_id>/promote/<role>` | Admin | `role` is `admin` or `sub_admin` |
+| POST | `/admin/user/<int:user_id>/demote` | Admin | Remove admin or sub-admin role |
+| GET, POST | `/create` | Signed in | Publish a post; tourists require `allow_tourist = true` |
+| GET, POST | `/post/<int:id>` | Signed in | Post detail; POST adds a comment. Pending, rejected, and deleted posts are limited to the author and staff |
+| POST | `/post/<int:post_id>/delete` | Signed in | Author or staff; tourists are rejected |
+| POST | `/post/<int:post_id>/pin` | Admin, sub-admin | Pin; deleted or unapproved tourist posts cannot be pinned |
+| POST | `/post/<int:post_id>/unpin` | Admin, sub-admin | Unpin |
+| POST | `/post/<int:post_id>/restore` | Admin, sub-admin | Restore a deleted post |
+| POST | `/comment/<int:id>/delete` | Signed in | Comment author or staff; tourists are rejected |
+| POST | `/comment/<int:id>/restore` | Admin, sub-admin | Restore a deleted comment |
+| POST | `/comment/<int:id>/accept` | Signed in | Post author or staff; tourists are rejected; regular users cannot accept their own comments |
+| POST | `/comment/<int:id>/cancel-accept` | Signed in | Post author or staff; tourists are rejected |
+| POST | `/post/<int:post_id>/approve` | Admin, sub-admin | Approve a tourist post |
+| POST | `/post/<int:post_id>/reject` | Admin, sub-admin | Reject a tourist post and clear its pin |
+| GET | `/admin/pending-posts` | Admin, sub-admin | `status=pending`, `rejected`, or `deleted`; defaults to `pending` |
+| GET | `/admin/dashboard` | Admin, sub-admin | Admin overview |
+| GET, POST | `/admin/settings` | Admin | Platform settings and export entry point |
+| POST | `/admin/export-database` | Admin | Download `feedback_backup_YYYYmmdd_HHMMSS.db` |
+
+Error handlers cover 400, 403, 404, 413, and 500. Untrusted Hosts also receive a readable 400 page.
+
+### Security
+
+- **CSRF** — `CSRFProtect(app)` is enabled globally; every mutating form carries a `csrf_token`. `WTF_CSRF_TIME_LIMIT = 3600` seconds.
+- **Login rate limiting** — Failures are counted per client address plus username. Five failures within 15 minutes block further attempts; a successful login clears the counter. The client address is `request.remote_addr` by default. `X-Forwarded-For` is read only when `TRUST_PROXY_HEADERS=true`, using the rightmost valid IP.
+- **Sessions** — The session cookie is named `feedback_session` and is `HttpOnly` and `SameSite=Lax`; `COOKIE_SECURE=true` adds `Secure`. The remember cookie lasts 14 days. Session IDs include `auth_version`, so a password change invalidates old sessions and remember tokens.
+- **Open redirect protection** — `next` must start with `/` and must not contain a scheme, netloc, `//`, or a backslash.
+- **XSS** — Jinja2 autoescaping is active. The `nl2br` filter escapes content before inserting `<br>`, so user text is never treated as HTML.
+- **Host validation** — With `TRUSTED_HOSTS` set, non-allowlisted Host headers receive 400. Error pages build URLs through a fallback adapter so they still render when the request has no trusted host.
+- **Security headers** — `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin`, and `X-Permitted-Cross-Domain-Policies: none`. Dynamic responses also set `Cache-Control: no-store, private`. The CSP is `base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`.
+- **Request caps** — Defaults are 1 MiB per request body, 256 KiB of form memory, and 64 form parts; oversized requests return 413.
+- **Database invariants** — SQLite triggers reject dual admin roles, admin roles for `tourist`, renames of system accounts, cross-post comment parents, invalid pins, and invalid accepted comments. A partial unique index allows at most one active accepted comment per post.
+- **Least-privilege container** — The image runs as non-root user `flask`, with a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, `pids_limit: 100`, a 64 MiB tmpfs at `/tmp`, and CPU/memory limits of 0.5 cores / 512 MiB.
+- **File permissions** — The data directory is created with `0700`; the database is set to `0600` on POSIX where possible, and the generated `.secret_key` is `0600`.
+- **No upload endpoint** — The application has no file upload route. The current CSP does not restrict `script-src`, and templates still contain small inline scripts; tightening CSP requires refactoring those scripts.
+
+### Project layout
+
+<details>
+<summary>Expand the directory tree</summary>
+
+```text
+.
+├── app.py                     # App factory, routes, hooks, security headers, error pages
+├── config.py                  # Settings, env parsing, session-key loading/generation
+├── models.py                  # Schema, idempotent migrations, models, triggers, indexes
+├── forms.py                   # WTForms and the single source of length limits
+├── timeutils.py               # ISO time parsing; invalid input returns None
+├── templates/
+│   ├── base.html
+│   ├── index.html
+│   ├── post.html
+│   ├── create_post.html
+│   ├── login.html
+│   ├── register.html
+│   ├── user_profile.html
+│   ├── edit_profile.html
+│   ├── admin/
+│   │   ├── dashboard.html
+│   │   ├── users.html
+│   │   ├── edit_user.html
+│   │   ├── ban_user.html
+│   │   ├── pending_posts.html
+│   │   └── settings.html
+│   └── 400.html · 403.html · 404.html · 413.html · 500.html
+├── static/
+│   ├── css/issue.css
+│   └── js/
+│       ├── paper.js
+│       └── passport.js
+├── tests/
+│   ├── test_app.py
+│   ├── test_login_rate_limit.py
+│   ├── test_p1_*.py
+│   ├── test_identifier_guard.py
+│   └── js/
+├── .github/
+│   ├── workflows/ci.yml
+│   ├── ISSUE_TEMPLATE/
+│   └── PULL_REQUEST_TEMPLATE.md
+├── Dockerfile
+├── docker-compose.yml
+├── docker-entrypoint.sh
+├── requirements.txt
+├── requirements-dev.txt
+├── ruff.toml
+├── .env.example
+├── SECURITY.md
+├── CONTRIBUTING.md
+├── CHANGELOG.md
+├── CODE_OF_CONDUCT.md
+├── AUDIT_REPORT.md
+└── LICENSE                    # GPL-3.0
+```
+
+</details>
+
+Stack: Python 3.12 in Docker, Flask 3.1.3, Flask-Login, Flask-WTF/WTForms, SQLite with WAL, Jinja2, pytz, and Gunicorn. The frontend is server-rendered HTML with local CSS and JavaScript; there is no build step and no CDN dependency.
+
+### FAQ
+
+**Startup fails with `ADMIN_PASSWORD is missing a value` or “at least 12 characters”**
+
+The first database initialization requires `ADMIN_PASSWORD` with at least 12 characters. Put it in `.env` for Docker. The `:?` expression in `docker-compose.yml` requires a non-empty value on every start, even when the database already exists; in that case it no longer changes the password. An explicitly set `SECRET_KEY` shorter than 32 characters also prevents startup.
+
+**I changed `ADMIN_PASSWORD` in `.env`, but the admin password did not change**
+
+The variable is used only when no `admin` row exists. After bootstrap, change the password through “Edit profile”. If it is lost and no other administrator exists, recovery means editing the database or deleting the data and reinitializing.
+
+**The container becomes `unhealthy` after I set `TRUSTED_HOSTS`**
+
+The container health check requests `http://127.0.0.1:5000/healthz`. Keep `127.0.0.1` in `TRUSTED_HOSTS`, for example `example.com,www.example.com,127.0.0.1`; otherwise Host validation rejects the probe.
+
+**I set `TRUST_PROXY_HEADERS` or `WORKERS` in `.env`, but nothing changed**
+
+`docker-compose.yml` does not pass those variables through. Add them to the compose `environment` list (see [Configuration](#configuration)) and run `docker compose up -d`. When enabling `TRUST_PROXY_HEADERS=true` behind a proxy, make sure the proxy appends the real client address to the end of `X-Forwarded-For`.
+
+**Every page redirects to login, or the tourist button is missing**
+
+This is intentional: all pages except sign-in, registration, tourist login, and the health check require authentication. To allow guest access, enable “Allow tourist login” in Settings; the sign-in page then shows “Continue as tourist”. If `COOKIE_SECURE=true`, access must use HTTPS or sign-in will fail. If port 5000 is occupied, map `"8080:5000"` or, on macOS, disable the AirPlay Receiver that commonly holds port 5000.
+
+### Contributing and license
+
+- Use the [bug report](.github/ISSUE_TEMPLATE/bug_report.yml) or [feature request](.github/ISSUE_TEMPLATE/feature_request.yml) template and include the version, reproduction steps, expected result, and actual result. Remove `SECRET_KEY`, `ADMIN_PASSWORD`, post contents, and personal information from logs before posting.
+- Branch from `main` as `fix/…` or `feat/…` and follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Schema changes must be idempotent inside `init_db()` in `models.py`.
+- Before submitting:
+
+```bash
+python -m compileall -q .
+python -m ruff check .
+python -m ruff format --check .
+python -m unittest discover -s tests -v
+```
+
+`ruff` covers Python files only (`ruff.toml` excludes Markdown). CI runs lint, unit tests, and `pip-audit` on Python 3.11. The JavaScript regressions can be run directly with `node tests/js/paper_escape.test.mjs` and `node tests/js/passport_guard.test.mjs`.
+
+- Report security issues privately as described in [`SECURITY.md`](SECURITY.md); do not open a public issue. Participation is governed by [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+- Licensed under GPL-3.0. See [`LICENSE`](LICENSE).
