@@ -142,7 +142,7 @@
 
                             {% if not c.is_deleted %}
                             {% if current_user.is_authenticated and not post.is_deleted and c.depth < max_comment_depth %}
-                            <button type="button" class="reply-act reply-button" data-parent-id="{{ c.id }}" data-username="{{ c.user.username }}">回复</button>
+                            <button type="button" class="reply-act reply-button" data-parent-id="{{ c.id }}" data-username="{{ c.user.username }}" aria-label="回复 {{ c.user.username }}">回复</button>
                             {% endif %}
 
                             {% if current_user.is_authenticated and can_manage and not c.is_accepted %}
@@ -187,6 +187,7 @@
                         <span>回复 <strong id="replyToUsername"></strong></span>
                         <button type="button" id="cancelReply" aria-label="取消回复">×</button>
                     </div>
+                    <label class="sr-only" for="content">回应内容</label>
                     {{ form.content(rows=4, placeholder="补充信息，或者说明处理结果……") }}
                     {% for error in form.content.errors %}
                     <span class="field-error">{{ error }}</span>

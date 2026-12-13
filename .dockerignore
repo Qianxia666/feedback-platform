@@ -16,6 +16,11 @@ docker-compose.yml
 README.md
 *_debug.txt
 .secret_key
+# 部署用的 .env 里是 ADMIN_PASSWORD / SECRET_KEY；Dockerfile 的 `COPY . .`
+# 会把它原样打进镜像层，任何拿到镜像的人都能解出管理员口令与会话签名密钥。
+.env
+.env.*
+!.env.example
 feedback.db
 feedback.db-shm
 feedback.db-wal

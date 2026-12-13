@@ -10,6 +10,7 @@
 </head>
 
 <body>
+    <a class="skip-link" href="#main-content">跳到主内容</a>
     {% set bare = request.endpoint in ['login', 'register'] %}
     {% set is_staff = current_user.is_authenticated and (current_user.is_admin or current_user.is_sub_admin) %}
 
@@ -23,13 +24,17 @@
 
             <nav class="topnav" aria-label="主导航">
                 <a href="{{ url_for('index') }}"
-                    class="topnav-link {% if request.endpoint == 'index' and not include_pending and not include_deleted %}is-on{% endif %}">反馈台账</a>
+                    class="topnav-link {% if request.endpoint == 'index' and not include_pending and not include_deleted %}is-on{% endif %}"
+                    {% if request.endpoint == 'index' and not include_pending and not include_deleted %}aria-current="page"{% endif %}>反馈台账</a>
                 {% if current_user.is_authenticated %}
                 <a href="{{ url_for('user_profile', username=current_user.username) }}"
-                    class="topnav-link {% if request.endpoint == 'user_profile' and request.view_args and request.view_args.get('username') == current_user.username %}is-on{% endif %}">我的反馈</a>
+                    class="topnav-link {% if request.endpoint == 'user_profile' and request.view_args and request.view_args.get('username') == current_user.username %}is-on{% endif %}"
+                    {% if request.endpoint == 'user_profile' and request.view_args and request.view_args.get('username') == current_user.username %}aria-current="page"{% endif %}>我的反馈</a>
                 {% endif %}
                 {% if is_staff %}
-                <a href="{{ url_for('admin_dashboard') }}" class="topnav-link {% if request.endpoint == 'admin_dashboard' %}is-on{% endif %}">管理台</a>
+                <a href="{{ url_for('admin_dashboard') }}"
+                    class="topnav-link {% if request.endpoint == 'admin_dashboard' %}is-on{% endif %}"
+                    {% if request.endpoint == 'admin_dashboard' %}aria-current="page"{% endif %}>管理台</a>
                 {% endif %}
             </nav>
 
@@ -68,7 +73,7 @@
     {% endif %}
     {% endwith %}
 
-    <main class="page">
+    <main class="page" id="main-content" tabindex="-1">
         {% block content %}{% endblock %}
     </main>
 

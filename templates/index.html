@@ -169,4 +169,14 @@
         {% endif %}
     </section>
 </div>
+
+{% if not include_deleted and not include_pending %}
+<a class="floating-add-btn" href="{{ url_for('create_post') }}" aria-label="提一条新反馈">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        aria-hidden="true" focusable="false">
+        <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+    </svg>
+    <span class="floating-add-text">提一条</span>
+</a>
+{% endif %}
 {% endblock %}

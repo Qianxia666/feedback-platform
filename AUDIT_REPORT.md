@@ -96,6 +96,31 @@ SQLite 的 `ALTER TABLE ADD COLUMN` 不会自动给旧表补齐后来新增的�
 - `.dockerignore` 排除测试、审计报告、备份文件和内部工作目录，减少生产镜像暴露面。
 - `/healthz` 会实际探测 SQLite；数据库不可用时返回 503。
 
+### 9. 注册链路断裂（P0，本轮补充回填）
+
+- **问题描述**：`forms.py:82-88` 的 `RegisterForm.password2` 带 `DataRequired()` + `EqualTo("password")`，但修复前 `templates/register.html` 未渲染该字段（`grep -c password2 templates/register.html` = `0`）。真实浏览器提交的 body 只有 `username` / `email` / `password`，于是 `app.py:500` 的 `form.validate_on_submit()` 恒为 `False`，请求始终落到 `app.py:510` 重新渲染表单。
+- **影响面**：`/register`（`app.py:495-510`）对所有用户 **100% 不可用**，没有任何新用户能注册成功，站点只能依赖预置管理员运行。该缺陷此前被测试掩盖：`tests/test_app.py:46`、`tests/test_p1_auth_routes.py:105` 都在请求里手写 `password2`，绕过了模板这一层。
+- **修复**（`templates/register.html:69-82`）：
+  - `:69` 错误态容器 `class="field {% if form.password2.errors %}has-error{% endif %}"`；
+  - `:70` `<label class="field-label" for="password2">确认密码</label>`；
+  - `:72-73` 复用 R2-23 的 `x_attrs` 模式（与同文件 `:47-48`、`:57-58` 写法一致），错误时注入 `aria-invalid="true"` / `aria-describedby="password2-error"`，并渲染 `form.password2(id="password2", placeholder="再输入一次密码", autocomplete="new-password", **password2_attrs)`；
+  - `:79-81` 错误提示 `<span class="error" id="password2-error">…</span>`。
+- **验证证据**：
+  - 新增 `tests/test_p1_register_form_fields.py`（3 个用例）：① 从渲染态 HTML 抽取真实 `input name` 后仅用这些字段提交（等价浏览器行为）；② `password2` 不匹配时返回 200 并渲染 `#password2-error` + `aria-describedby="password2-error"` + `aria-invalid="true"`；③ 模板源码中 `password2` 计数 ≥ 3 且存在 `id="password2-error"`。
+  - 全量回归：`Ran 81 tests in 32.787s` / `OK`（命令见下）。
+  - `grep -c password2 templates/register.html` → `6`（对应 `:69`、`:70`、`:72`、`:73`、`:79`、`:80` 六行）。
+
+```bash
+$ cd <仓库根目录>
+$ grep -c password2 templates/register.html
+6
+$ ADMIN_PASSWORD='<至少12位的强管理员密码>' ./.venv/bin/python -m unittest discover -s tests -q 2>&1 | tail -3
+Ran 81 tests in 32.787s
+OK
+```
+
+> 数字口径：本节为 P0 回填后的实测值（81 tests）。上文第 7 行与「实际验证结果」表中的 `47/47` 是本条修复完成前的历史基线，差值来自后续轮次累积新增的用例；不做追溯改写，以免与当轮交付时点混淆。
+
 ## 实际验证结果
 
 | 验证项 | 结果 | 说明 |

@@ -11,11 +11,23 @@
     --panel-sunken: #fafafb;
     --ink: #15171c;
     --ink-2: #4b5159;
-    --ink-3: #868d97;
-    --ink-4: #aeb3bb;
+    /* 次要 / 三级文字：旧值 #868d97(3.35:1)、#aeb3bb(2.11:1) 均未达 WCAG AA 4.5:1，
+       而这两个令牌承载 11.5–12.5px 的 .hint / .composer-hint / .reply-act / .pw-toggle 等真实文字。
+       现改为 #5a616b 与 #666e79。
+       第 3 轮 axe color-contrast 实测补漏：--ink-4 原值 #6b737e 在白底 4.80:1 达标，但在页面
+       底色 --bg(#f2f3f5) 上只有 4.32:1 —— .site-foot-inner / .site-foot-inner .right /
+       .err-code 等节点直接落在 --bg 上，故仍判为 AA 不合格。
+       现统一取 #666e79：#fff 上 5.16:1、--bg(#f2f3f5) 上 4.65:1、--panel-sunken(#fafafb) 上
+       4.94:1，三处均 ≥4.5:1；四级文字层级（8.01 / 6.26 / 4.65 / 主色）仍可辨。 */
+    --ink-3: #5a616b;
+    --ink-4: #666e79;
     --line: #e4e6ea;
     --line-strong: #cfd3d9;
-    --accent: #dd4327;
+    /* 主色同时承担「正文级文字」职责（.field-label .req 用 var(--accent)）；
+       原值 #dd4327 在 #fff 白底上仅 4.28:1，低于 WCAG AA 4.5:1（axe color-contrast 实测）。
+       现取 #c9351b：作为文字在白底 5.24:1，作为底色承载白字同样 5.24:1，双向达标；
+       色相不变、仅加深一级，品牌观感不变。 */
+    --accent: #c9351b;
     --accent-soft: #fdeeeb;
 
     --st-open-fg: #474e5c;
@@ -267,6 +279,15 @@ svg {
 }
 
 .nav-logout {
+    /* 触控热区：顶栏「注销 / 登录」只有两个汉字，可视区约 26×18px，
+       低于 WCAG 2.5.8 与 Apple HIG 的 44×44 目标。min-height/min-width 撑到
+       44px + inline-flex 居中，文字位置不变；顶栏高 58px（≤760px 断点 54px）
+       均大于 44px，不会被撑高。 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
     font-size: 13px;
     color: var(--ink-3);
     transition: color 0.14s ease;
@@ -351,6 +372,40 @@ svg {
 .btn.is-disabled {
     opacity: 0.45;
     pointer-events: none;
+}
+
+/* ---------- 跳转链接 ----------
+   WCAG 2.4.1 Bypass Blocks（AA）：顶栏对已登录用户有 4 个链接 + 注销表单，
+   键盘用户原本必须逐次 Tab 才能到达正文。默认移出视口，聚焦时滑入左上角。
+   对比度 --ink(#15171c) 底 / #fff 字 = 16.9:1。 */
+.skip-link {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 18px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: var(--r);
+    transform: translateY(-200%);
+    transition: transform 0.14s ease;
+}
+
+.skip-link:focus-visible {
+    transform: translateY(0);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* main 只是滚动落点，不是可操作控件；聚焦时不要给整块面板描边。 */
+#main-content:focus {
+    outline: none;
 }
 
 /* ---------- 布局 ---------- */
@@ -462,6 +517,12 @@ svg {
     line-height: 1;
     padding: 2px 5px;
     border-radius: var(--r-sm);
+    /* WCAG 2.2 AA 2.5.8：可点击区域 ≥24×24 */
+    min-width: 26px;
+    min-height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .flash-close:hover {
@@ -1231,22 +1292,21 @@ svg {
     transition: opacity 0.14s ease;
 }
 
-.reply-act {
-    opacity: 0.85;
-}
-
-.reply-act:hover {
-    opacity: 1;
-}
-
 .reply-acts form {
     display: contents;
 }
 
+/* 行内操作按钮：去掉 opacity 0.85 的半透明（会把 --ink-3 6.26:1 压到 4.39:1，
+   11.5px 文字跌破 AA 4.5:1）；改用 hover 背景表达次要层级。
+   min-height 26px 满足 WCAG 2.2 AA 2.5.8 Target Size (Minimum) 24px。 */
 .reply-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
     font-size: 11.5px;
     color: var(--ink-3);
-    padding: 3px 6px;
+    padding: 3px 8px;
     border-radius: var(--r-sm);
 }
 
@@ -1333,7 +1393,13 @@ svg {
     color: var(--ink);
     resize: vertical;
     min-height: 96px;
-    outline: none;
+}
+
+/* 键盘焦点环：`.composer textarea`(0,1,1) 特异性高于全局 `:focus-visible`(0,1,0)，
+   原 `outline: none` 会让评论框对键盘用户完全没有焦点提示。 */
+.composer textarea:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
 }
 
 .composer textarea::placeholder {
@@ -1502,7 +1568,16 @@ svg {
 .field select:focus {
     outline: none;
     border-color: var(--ink);
-    box-shadow: 0 0 0 3px rgba(21, 23, 28, 0.08);
+    box-shadow: 0 0 0 3px rgba(21, 23, 28, 0.14);
+}
+
+/* 键盘用户需要 3:1 以上的可见焦点指示（WCAG 2.1 1.4.11 / 2.4.11）。
+   原来的 8% 阴影实测约 1.2:1，等于没有指示；这里为 :focus-visible 补回实体环。 */
+.field input:focus-visible,
+.field textarea:focus-visible,
+.field select:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
 }
 
 .field.has-error input,
@@ -1540,6 +1615,15 @@ svg {
 }
 
 .form-cancel {
+    /* 触控热区：与 .form-foot .btn-primary（高 38px、padding 0 20px）并排时，
+       这个「取消」链接原本只有文字大小（约 26×18px）。撑到 44px 后 .form-foot
+       的行高由 38px 变 44px，但 .form-foot 是 align-items:center，链接文字与
+       按钮文字仍居中对齐。 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
     font-size: 13px;
     color: var(--ink-3);
 }
@@ -1645,7 +1729,9 @@ svg {
     font-size: 10px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.42);
+    /* 0.42 白在黑底 --ink(#15171c) 上合成 #77787b，仅 4.06:1，低于 AA 4.5:1（axe 实测）。
+       0.50 合成 #8a8b8e = 5.26:1，达标；与 .auth-sub 的 0.56 仍形成层级差。 */
+    color: rgba(255, 255, 255, 0.50);
     position: relative;
     z-index: 1;
 }
@@ -3442,4 +3528,178 @@ svg {
     .ticket:active {
         background: #f7f8fa;
     }
+}
+
+/* 触控热区：指针粗糙（触摸屏）或窄屏时，把行内小操作提升到 ≥44×44px。
+   依据 WCAG 2.5.8 Target Size (Minimum) 24px 与 2.5.5（AAA）44px，取 44px。
+   桌面鼠标环境不命中此媒体查询，行内密度与原设计一致。 */
+@media (pointer: coarse), (max-width: 760px) {
+    .reply-act,
+    .btn-quiet,
+    .btn-sm,
+    .pager-link,
+    .flash-close,
+    .pw-toggle,
+    .composer-replyto button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 10px;
+        font-size: 13px;
+    }
+
+    .reply-acts {
+        gap: 6px;
+    }
+
+    .reply-acts form {
+        display: inline-flex;
+    }
+}
+
+/* 移动端浮动「提一条」入口
+   宽屏顶栏已有 .btn-primary，故默认隐藏，仅在窄屏或触摸设备出现 */
+.floating-add-btn {
+    display: none;
+    position: fixed;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    align-items: center;
+    gap: 6px;
+    height: 48px;
+    padding: 0 18px 0 16px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.12);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.floating-add-btn:active {
+    transform: scale(0.96);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+/* 焦点环必须对相邻背景 ≥3:1。原用 --accent-soft(#fdeeeb) 对 --bg(#f2f3f5)
+   实测仅 1.02:1，几乎不可见；改用 --ink(#15171c)，对 --bg 16.4:1。 */
+.floating-add-btn:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+}
+
+.floating-add-btn svg {
+    flex: none;
+}
+
+@media (max-width: 760px) {
+    .floating-add-btn {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 380px) {
+    .floating-add-btn {
+        height: 44px;
+        padding: 0 14px;
+        font-size: 13px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .floating-add-btn {
+        transition: none;
+    }
+}
+
+/* ==========================================================================
+   工具类：收敛模板里的内联 style=""（原 18 处硬编码样式 → 0 处）
+   ========================================================================== */
+
+/* 表格列右对齐（原 admin/users.html:31） */
+.table th.is-right,
+.table td.is-right {
+    text-align: right;
+}
+
+/* 审核卡片操作行右推（原 admin/pending_posts.html:76） */
+.review-ops > .is-push {
+    margin-left: auto;
+}
+
+/* 统计卡片次级数值（原 admin/dashboard.html:39） */
+.stat-cell .v-sub {
+    color: var(--ink-4);
+    font-size: 15px;
+}
+
+/* 系统状态行内边距（原 admin/dashboard.html:77-82 六处重复内联） */
+.stat-row-item {
+    padding: 12px 18px;
+}
+
+/* 表单区块间距（原 settings.html:64 / ban_user.html:25） */
+.field.is-spaced {
+    margin-top: 22px;
+}
+
+.field.is-spaced-sm {
+    margin-top: 18px;
+}
+
+/* 侧栏小标题（原 admin/settings.html:22 内联 font-size: 20px） */
+.page-title.is-sm {
+    font-size: 20px;
+}
+
+/* 压平顶部边框的提示条（原 admin/ban_user.html:20） */
+.notice.is-flush-top {
+    border-top: 0;
+    padding-top: 0;
+}
+
+/* 回应摘要文字：不再反向覆盖 .mini-title（原 user_profile.html:117） */
+.mini-excerpt {
+    font-weight: 400;
+    color: var(--ink-2);
+}
+
+/* 已删除回应的元信息与正文（原 post.html:122/126/128 内联） */
+.deleted-meta {
+    color: var(--ink-3);
+    font-size: 12px;
+}
+
+.deleted-body {
+    margin-top: 6px;
+}
+
+.deleted-hint {
+    color: var(--ink-3);
+}
+
+/* ==========================================================================
+   提交中状态：防重复提交与 loading 三态
+   paper.js 在 submit 时给 <form> 打 data-submitting="true"，并禁用提交按钮。
+   视觉上必须让用户看出"已提交、正在处理"，而不是按钮无反应。
+   ========================================================================== */
+.btn:disabled,
+.auth-submit:disabled,
+.reply-act:disabled,
+.nav-logout:disabled,
+button[aria-busy="true"] {
+    opacity: 0.6;
+    cursor: progress;
+    pointer-events: none;
+}
+
+form[data-submitting="true"] {
+    cursor: progress;
 }

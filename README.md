@@ -447,6 +447,7 @@ python app.py
 | `SECRET_KEY_FILE` | 自动生成密钥的保存路径 | 默认 `DB_DIR/.secret_key`，权限 0600 |
 | `COOKIE_SECURE` | Cookie 是否只通过 HTTPS 发送 | `false`；HTTPS 环境建议 `true` |
 | `TRUSTED_HOSTS` | 允许的 Host 列表，逗号分隔 | 空，不做额外限制 |
+| `TRUST_PROXY_HEADERS` | 是否信任反向代理的 `X-Forwarded-For`（用于登录限流按真实客户端计数） | `false`；仅在可信代理之后开启 |
 | `MAX_CONTENT_LENGTH` | 请求体大小上限（字节） | 1048576（1 MiB） |
 | `MAX_FORM_MEMORY_SIZE` | 表单内存上限（字节） | 262144（256 KiB） |
 | `MAX_FORM_PARTS` | 表单字段与文件数量上限 | 64 |
@@ -554,12 +555,13 @@ python -m unittest discover -s tests -v
 - 删除或拒绝帖子时，原子清理不再合法的置顶 / 采纳状态
 - 动态页面启用基础 CSP 及点击劫持、类型嗅探、Referrer、Permissions 等安全响应头
 - 默认限制请求体、表单内存和表单字段数量
+- 登录失败限流：按来源地址滑动窗口计数，15 分钟内失败 5 次后拒绝登录
 - 数据库目录、文件与自动生成的密钥文件尽量使用最小权限
 
 公网部署前建议：
 
 - 使用 HTTPS 反向代理或 WAF，开启 HSTS 和访问日志
-- 在网关层增加登录速率限制
+- 应用已内置登录失败限流（同一来源地址 15 分钟内失败 5 次即拒绝登录）；反向代理部署请设置 `TRUST_PROXY_HEADERS=true`，否则所有客户端共用代理地址计数，限流会退化为全局限流
 - 修改默认管理员密码，并妥善保管 `.env`
 - 关闭不需要的游客访问或游客评论
 - 定期导出数据库备份，并测试恢复流程
@@ -659,6 +661,32 @@ Docker：`docker compose down -v`，然后重新执行 `docker compose up -d --b
 **如何升级到新版本**
 
 见 [日常运维](#日常运维)。升级前先导出数据库备份，升级时不要执行 `down -v`。
+
+## 参与贡献
+
+**提 Issue**
+
+用 [Bug 反馈](.github/ISSUE_TEMPLATE/bug_report.yml) 或 [功能建议](.github/ISSUE_TEMPLATE/feature_request.yml) 模板，写清版本（见 [`CHANGELOG.md`](CHANGELOG.md) 顶部）、复现步骤、期望结果与实际结果，并附一小段启动日志。贴日志前请删掉 `SECRET_KEY`、`ADMIN_PASSWORD`、反馈正文与他人联系方式——这些内容一旦公开即可被利用或侵犯隐私。
+
+**提 PR**
+
+先开 Issue 说清动机，再从 `main` 切 `fix/…`、`feat/…` 分支；PR 描述按 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) 填写，命令输出贴原文，不写「已测试」。
+
+**代码风格与测试**
+
+沿用现有模块划分（`app.py` 路由与视图、`models.py` 数据访问、`forms.py` 表单校验、`config.py` 配置、`timeutils.py` 时间处理），Python 3.11；注释与用户可见文案用中文，同一个概念不要在新代码里另造同义词。提交前跑：
+
+```bash
+python -m compileall -q .
+python -m ruff check .
+python -m unittest discover -s tests -v
+```
+
+`ruff check .` 的口径钉在 [`ruff.toml`](ruff.toml)；当前快照实测 `All checks passed!`，测试实测 `Ran 87 tests ... OK`。
+
+**行为准则**
+
+参与 issue、PR、评审与讨论即视为同意遵守 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。行为准则事件不要写成公开细节，请按该文件的报告入口提交；安全问题不要开公开 issue，请按 [`SECURITY.md`](SECURITY.md) 私密上报。
 
 ## 许可证
 

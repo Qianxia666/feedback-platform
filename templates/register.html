@@ -18,13 +18,13 @@
             <span class="auth-foot">{{ platform_name or '反馈平台' }}</span>
         </aside>
 
-        <section class="auth-main">
+        <main class="auth-main">
             <h2 class="auth-title">创建账号</h2>
             <p class="auth-lede">只需要一个用户名和密码。</p>
 
             {% with messages = get_flashed_messages() %}
             {% if messages %}
-            <div class="auth-flash">
+            <div class="auth-flash" role="alert">
                 {% for message in messages %}<p>{{ message }}</p>{% endfor %}
             </div>
             {% endif %}
@@ -35,31 +35,49 @@
 
                 <div class="field {% if form.username.errors %}has-error{% endif %}">
                     <label class="field-label" for="username">用户名</label>
-                    {{ form.username(id="username", placeholder="用于署名", autocomplete="username") }}
+                    {% set username_attrs = {'aria-invalid': 'true', 'aria-describedby': 'username-error'} if form.username.errors else {} %}
+                    {{ form.username(id="username", placeholder="用于署名", autocomplete="username", **username_attrs) }}
                     {% if form.username.errors %}
-                    <span class="error">{% for e in form.username.errors %}{{ e }}{% endfor %}</span>
+                    <span class="error" id="username-error">{% for e in form.username.errors %}{{ e }}{% endfor %}</span>
                     {% endif %}
                 </div>
 
                 <div class="field {% if form.email.errors %}has-error{% endif %}">
                     <label class="field-label" for="email">邮箱 <span class="opt">可选</span></label>
-                    {{ form.email(id="email", placeholder="用于找回账号", autocomplete="email") }}
+                    {% set email_attrs = {'aria-invalid': 'true', 'aria-describedby': 'email-error'} if form.email.errors else {} %}
+                    {{ form.email(id="email", placeholder="用于找回账号", autocomplete="email", **email_attrs) }}
                     {% if form.email.errors %}
-                    <span class="error">{% for e in form.email.errors %}{{ e }}{% endfor %}</span>
+                    <span class="error" id="email-error">{% for e in form.email.errors %}{{ e }}{% endfor %}</span>
                     {% endif %}
                 </div>
 
                 <div class="field {% if form.password.errors %}has-error{% endif %}">
                     <label class="field-label" for="password">密码</label>
                     <div class="pw-wrap">
-                        {{ form.password(id="password", placeholder="至少 6 位", autocomplete="new-password") }}
+                        {% set password_attrs = {'aria-invalid': 'true', 'aria-describedby': 'password-error'} if form.password.errors else {} %}
+                        {{ form.password(id="password", placeholder="至少 " ~ password_min_length ~ " 位", minlength=password_min_length, autocomplete="new-password", **password_attrs) }}
                         <button type="button" class="pw-toggle password-toggle" aria-label="显示或隐藏密码">
                             <span class="eye-open" aria-hidden="true">显示</span>
                             <span class="eye-closed hidden" aria-hidden="true">隐藏</span>
                         </button>
                     </div>
                     {% if form.password.errors %}
-                    <span class="error">{% for e in form.password.errors %}{{ e }}{% endfor %}</span>
+                    <span class="error" id="password-error">{% for e in form.password.errors %}{{ e }}{% endfor %}</span>
+                    {% endif %}
+                </div>
+
+                <div class="field {% if form.password2.errors %}has-error{% endif %}">
+                    <label class="field-label" for="password2">确认密码</label>
+                    <div class="pw-wrap">
+                        {% set password2_attrs = {'aria-invalid': 'true', 'aria-describedby': 'password2-error'} if form.password2.errors else {} %}
+                        {{ form.password2(id="password2", placeholder="再输入一次密码", autocomplete="new-password", **password2_attrs) }}
+                        <button type="button" class="pw-toggle password-toggle" aria-label="显示或隐藏确认密码">
+                            <span class="eye-open" aria-hidden="true">显示</span>
+                            <span class="eye-closed hidden" aria-hidden="true">隐藏</span>
+                        </button>
+                    </div>
+                    {% if form.password2.errors %}
+                    <span class="error" id="password2-error">{% for e in form.password2.errors %}{{ e }}{% endfor %}</span>
                     {% endif %}
                 </div>
 
@@ -67,10 +85,11 @@
             </form>
 
             <p class="auth-switch">已经有账号？<a href="{{ url_for('login') }}">直接登录</a></p>
-        </section>
+        </main>
     </div>
 
     <script src="{{ url_for('static', filename='js/passport.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/paper.js') }}"></script>
 </body>
 
 </html>

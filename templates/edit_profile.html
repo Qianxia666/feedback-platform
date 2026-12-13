@@ -44,8 +44,8 @@
 
         <div class="field {% if form.password.errors %}has-error{% endif %}">
             <label class="field-label" for="password">新密码</label>
-            {{ form.password(id="password", autocomplete="new-password") }}
-            <span class="hint">至少 6 位。不修改就留空。</span>
+            {{ form.password(id="password", minlength=password_min_length, autocomplete="new-password") }}
+            <span class="hint">至少 {{ password_min_length }} 位。不修改就留空。</span>
             {% if form.password.errors %}
             <span class="error">{% for e in form.password.errors %}{{ e }}{% endfor %}</span>
             {% endif %}

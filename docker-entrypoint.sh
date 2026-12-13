@@ -52,11 +52,9 @@ echo "Starting feedback platform with $WORKERS workers and $THREADS threads"
 # 初始化数据库（如果需要）
 python -c "from models import init_db; init_db()"
 
-# 启动应用（开发模式）
-if [ "$FLASK_ENV" = "development" ]; then
+# 启动应用：FLASK_DEBUG=1 时进入开发模式，否则走 gunicorn 生产模式
+if [ "${FLASK_DEBUG:-0}" = "1" ]; then
   echo "Running in development mode"
-  FLASK_DEBUG=${FLASK_DEBUG:-1}
-  export FLASK_DEBUG
   python app.py
 else
   # 启动生产模式（使用gunicorn）

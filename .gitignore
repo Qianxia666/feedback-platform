@@ -10,3 +10,4 @@ htmlcov/
 .secret_key
 .pytest_cache/
 .uploads/
+.ruff_cache/

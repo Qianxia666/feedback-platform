@@ -58,7 +58,7 @@
 {% if user.is_banned %}
 <div class="notice">
     <span class="notice-tag">封禁</span>
-    <span>该账号已被封禁{% if user.banned_reason %}：{{ user.banned_reason }}{% endif %}。封禁期间不能提交反馈或回应。</span>
+    <span>该账号已被封禁{% if user.banned_reason and (is_staff or current_user.id == user.id) %}：{{ user.banned_reason }}{% endif %}。封禁期间不能提交反馈或回应。</span>
 </div>
 {% endif %}
 

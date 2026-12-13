@@ -1,0 +1,5 @@
+# ruff 0.17 起 `ruff format .` 会把 Markdown 文档里的 Python 代码块一并格式化。
+# findings/ 与 README 等文档由不同成员并行维护，格式化其中的示例代码只会
+# 制造与功能无关的 diff、增加合并冲突，因此显式把 Markdown 排除在外，
+# 保证本仓库「ruff format 只覆盖 .py」这一契约稳定可复现。
+extend-exclude = ["**/*.md"]

@@ -1,0 +1,47 @@
+# 依赖供应链自动升级通道（P1 原先完全没有 .github/，Dependabot 未启用）。
+#
+# 为什么必须有：requirements.txt 已全部 `==` 精确固定、Dockerfile 与（将来的）CI action
+# 也要固定版本/摘要；固定之后若无自动升级通道，版本会冻结在上游旧版，含 CVE 也无人提醒。
+#
+# 开启方式：本文件提交到默认分支（main）后，GitHub 自动按 schedule 提 PR，
+# 无需在仓库 Settings 里额外开关（Dependabot version updates 由本文件声明即生效）。
+version: 2
+updates:
+  # Python 依赖：requirements.txt 在仓库根目录。
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    # 安全更新优先于常规版本更新：CVE 相关 PR 直接打 sec 标签便于优先合并。
+    labels:
+      - "dependencies"
+      - "security"
+
+  # GitHub Actions：当前仓库还没有 .github/workflows/，一旦补上 CI，本项即生效；
+  # 提前声明不会报错，也不会在没有 workflow 时产生 PR。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "ci"
+
+  # 基础镜像：Dockerfile 在仓库根目录。当前 `FROM python:3.12-slim` 是浮动 tag，
+  # 本项会按 tag 提 PR；一旦改成 `@sha256:<digest>` 固定，则转为按 digest 提 PR。
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "docker"
+    labels:
+      - "dependencies"
+      - "docker"

@@ -17,7 +17,7 @@ services:
       - MAX_CONTENT_LENGTH=${MAX_CONTENT_LENGTH:-1048576}
       - TRUSTED_HOSTS=${TRUSTED_HOSTS:-}
       - FLASK_APP=app.py
-      - FLASK_ENV=production
+      - FLASK_DEBUG=${FLASK_DEBUG:-0}
       - FLASK_HOST=0.0.0.0
       - DB_DIR=/app/data
     restart: unless-stopped

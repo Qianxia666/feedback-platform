@@ -18,13 +18,13 @@
             <span class="auth-foot">{{ platform_name or '反馈平台' }}</span>
         </aside>
 
-        <section class="auth-main">
+        <main class="auth-main">
             <h2 class="auth-title">登录</h2>
             <p class="auth-lede">用你的账号继续。</p>
 
             {% with messages = get_flashed_messages() %}
             {% if messages %}
-            <div class="auth-flash">
+            <div class="auth-flash" role="alert">
                 {% for message in messages %}<p>{{ message }}</p>{% endfor %}
             </div>
             {% endif %}
@@ -35,23 +35,25 @@
 
                 <div class="field {% if form.username.errors %}has-error{% endif %}">
                     <label class="field-label" for="username">用户名</label>
-                    {{ form.username(id="username", placeholder="你的用户名", autocomplete="username") }}
+                    {% set username_attrs = {'aria-invalid': 'true', 'aria-describedby': 'username-error'} if form.username.errors else {} %}
+                    {{ form.username(id="username", placeholder="你的用户名", autocomplete="username", **username_attrs) }}
                     {% if form.username.errors %}
-                    <span class="error">{% for e in form.username.errors %}{{ e }}{% endfor %}</span>
+                    <span class="error" id="username-error">{% for e in form.username.errors %}{{ e }}{% endfor %}</span>
                     {% endif %}
                 </div>
 
                 <div class="field {% if form.password.errors %}has-error{% endif %}">
                     <label class="field-label" for="password">密码</label>
                     <div class="pw-wrap">
-                        {{ form.password(id="password", placeholder="输入密码", autocomplete="current-password") }}
+                        {% set password_attrs = {'aria-invalid': 'true', 'aria-describedby': 'password-error'} if form.password.errors else {} %}
+                        {{ form.password(id="password", placeholder="输入密码", autocomplete="current-password", **password_attrs) }}
                         <button type="button" class="pw-toggle password-toggle" aria-label="显示或隐藏密码">
                             <span class="eye-open" aria-hidden="true">显示</span>
                             <span class="eye-closed hidden" aria-hidden="true">隐藏</span>
                         </button>
                     </div>
                     {% if form.password.errors %}
-                    <span class="error">{% for e in form.password.errors %}{{ e }}{% endfor %}</span>
+                    <span class="error" id="password-error">{% for e in form.password.errors %}{{ e }}{% endfor %}</span>
                     {% endif %}
                 </div>
 
@@ -72,10 +74,11 @@
             {% endif %}
 
             <p class="auth-switch">还没有账号？<a href="{{ url_for('register') }}">注册一个</a></p>
-        </section>
+        </main>
     </div>
 
     <script src="{{ url_for('static', filename='js/passport.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/paper.js') }}"></script>
 </body>
 
 </html>

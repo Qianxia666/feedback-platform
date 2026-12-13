@@ -6,8 +6,8 @@
     <h1 class="err-title">服务器出了点问题</h1>
     <p class="err-text">这不是你的操作造成的。刷新一次，如果仍然这样，请稍后再来。</p>
     <div class="err-actions">
-        <a class="btn btn-primary" href="{{ url_for('index') }}">回到反馈台账</a>
-        <a class="btn btn-ghost" href="javascript:history.back()">返回上一页</a>
+        <a class="btn btn-primary" href="/">回到反馈台账</a>
+        <button type="button" class="btn btn-ghost" onclick="history.back()">返回上一页</button>
     </div>
 </div>
 {% endblock %}

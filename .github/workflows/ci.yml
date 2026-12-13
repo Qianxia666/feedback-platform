@@ -1,0 +1,75 @@
+# P1 feedback-platform · CI
+#
+# 为什么现在才补：这个仓库此前**没有任何 CI**（`ls -a .github` 只有 dependabot.yml），
+# 意味着 `ruff check` / `ruff format --check` / `python -m unittest` 三道门禁全靠
+# 提交者自觉执行，任何一次「本地忘了跑」都会直接把回归合进主干。
+#
+# 供应链约束（全部为硬要求，不是风格偏好）：
+#   1. 所有 `uses:` 必须锁 40 位 commit SHA，禁止浮动 major tag（如 `@v4`）——
+#      上游仓库被投毒时，浮动 tag 会让新的恶意代码静默进入我们的 job。
+#      两个 SHA 均于 2026-12-11 通过 GitHub API 取得：
+#        actions/checkout      v4 -> 11d5960a326750d5838078e36cf38b85af677262
+#        actions/setup-python  v5 -> a26af69be951a213d495a4c3e4e4022e16d87065
+#      与 P4 仓库 ci.yml 使用的 SHA 一致（交叉核对过，不是各写各的）。
+#   2. `permissions: contents: read` —— 本流程只读代码，显式收回默认写权限。
+#   3. 不在 workflow 里拼接 `${{ github.event.* }}` 到 `run:` 中（避免脚本注入）。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: ruff (check + format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Install dev deps
+        run: pip install -r requirements-dev.txt
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format --check
+        run: ruff format --check .
+
+  test:
+    name: unittest (python 3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Install runtime deps
+        run: pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  audit:
+    name: pip-audit (requirements.txt + requirements-dev.txt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Install pip-audit (pinned)
+        run: pip install pip-audit==2.10.1
+      - name: Audit pinned requirements
+        # 审计的是**声明**而不是环境：两份清单都全部 `==` 精确固定。
+        # `--strict` 让「有依赖解析不出来」也判失败，否则审计会静默跳过整棵子树。
+        run: |
+          pip-audit -r requirements.txt -r requirements-dev.txt --strict --progress-spinner off

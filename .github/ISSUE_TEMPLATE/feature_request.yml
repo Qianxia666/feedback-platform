@@ -1,0 +1,81 @@
+name: 功能建议
+description: 为「反馈平台」(feedback-platform) 提出新功能或改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目定位是**自托管的轻量反馈社区**：Flask 3 + SQLite(WAL) + Jinja2 服务端渲染 + Gunicorn + Docker，单机即可跑完。
+        因此下面这类需求大概率不会接受：
+        - 拆成前后端分离 + 微服务，或引入 Redis / 消息队列 / 外部搜索引擎作为硬依赖
+        - 第三方登录、短信验证、付费与商业化模块
+
+        「反馈与评论体验、权限模型、管理后台、部署与运维体验」的改进是欢迎的。
+        建议类改动通常还需要同步更新 README 的「配置项」一节与 CHANGELOG.md。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 反馈广场与列表分页
+        - 发布反馈 / 反馈详情
+        - 评论、回复与采纳
+        - 软删除、恢复与置顶
+        - 账号体系（登录、注册、游客进入）
+        - 角色与权限（管理员 / 子管理员 / 普通用户 / 游客）
+        - 管理后台（审核、用户管理、仪表盘）
+        - 平台设置与数据库备份
+        - 安全机制（CSRF、CSP、登录跳转校验）
+        - 部署、配置项与运维体验
+        - 其他（在下方说明）
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题背景
+      description: 你现在怎么用这个项目、卡在哪一步。先讲痛点，不必先想方案。
+      placeholder: 例如：团队里游客反馈量大，审核页一次只显示 20 条，按时间排序翻页很慢。
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望方案
+      description: 你希望看到的行为或配置项。涉及界面时说明入口在哪个页面。
+      placeholder: 例如：/admin/pending-posts 增加按「提交时间 / 字数」排序，并支持一次批量通过。
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+      description: 目前有没有临时绕过的做法？没有就写「无」。
+      render: markdown
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（可选）
+      description: 截图、相关 issue、参考实现都可以放在这里。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 issue 与 CHANGELOG.md，没有重复建议。
+          required: true
+        - label: 该建议不降低默认安全设置（例如关闭 CSRF 保护、放宽登录跳转校验、引入不受 CSP 约束的内联脚本）。
+          required: true
+        - label: 该建议对已有 SQLite 数据库可直接升级，或我已在下方说明了迁移方案。
+          required: true

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（请勿公开披露）
+    url: "https://github.com/Qianxia666/feedback-platform/security/advisories/new"
+    about: 按 SECURITY.md 的流程提交私有 Advisory；公开 issue 中不要披露未修复的漏洞细节。
+  - name: 部署与使用问题
+    url: "https://github.com/Qianxia666/feedback-platform/blob/main/README.md"
+    about: Docker Compose / 本地运行、管理员密码初始化、HTTPS 反向代理与常见问题都写在 README 里。
+  - name: 提交代码前先读
+    url: "https://github.com/Qianxia666/feedback-platform/blob/main/CONTRIBUTING.md"
+    about: 测试命令、代码风格、数据库迁移与提交要求。

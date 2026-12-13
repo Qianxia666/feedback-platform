@@ -6,8 +6,8 @@
     <h1 class="err-title">没有权限</h1>
     <p class="err-text">这个页面只对管理员开放。如果你认为这是误判，可以联系站点管理员。</p>
     <div class="err-actions">
-        <a class="btn btn-primary" href="{{ url_for('index') }}">回到反馈台账</a>
-        <a class="btn btn-ghost" href="javascript:history.back()">返回上一页</a>
+        <a class="btn btn-primary" href="/">回到反馈台账</a>
+        <button type="button" class="btn btn-ghost" onclick="history.back()">返回上一页</button>
     </div>
 </div>
 {% endblock %}

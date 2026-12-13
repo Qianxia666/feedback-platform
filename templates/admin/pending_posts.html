@@ -24,11 +24,11 @@
     {% endif %}
 </nav>
 
-<div class="seg" role="tablist" aria-label="审核视图">
-    <a class="seg-item {% if view == 'pending' %}is-on{% endif %}" href="{{ url_for('admin_pending_posts', status='pending') }}">待审核</a>
-    <a class="seg-item {% if view == 'rejected' %}is-on{% endif %}" href="{{ url_for('admin_pending_posts', status='rejected') }}">已拒绝</a>
-    <a class="seg-item {% if view == 'deleted' %}is-on{% endif %}" href="{{ url_for('admin_pending_posts', status='deleted') }}">已删除</a>
-</div>
+<nav class="seg" aria-label="审核视图">
+    <a class="seg-item {% if view == 'pending' %}is-on{% endif %}" {% if view == 'pending' %}aria-current="page"{% endif %} href="{{ url_for('admin_pending_posts', status='pending') }}">待审核</a>
+    <a class="seg-item {% if view == 'rejected' %}is-on{% endif %}" {% if view == 'rejected' %}aria-current="page"{% endif %} href="{{ url_for('admin_pending_posts', status='rejected') }}">已拒绝</a>
+    <a class="seg-item {% if view == 'deleted' %}is-on{% endif %}" {% if view == 'deleted' %}aria-current="page"{% endif %} href="{{ url_for('admin_pending_posts', status='deleted') }}">已删除</a>
+</nav>
 
 {% if posts.items %}
 <div class="review-list">

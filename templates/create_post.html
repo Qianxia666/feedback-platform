@@ -20,7 +20,7 @@
 
         <div class="field {% if form.title.errors %}has-error{% endif %}">
             <label class="field-label" for="title">标题 <span class="req">必填</span></label>
-            {{ form.title(id="title", placeholder="一句话说清问题", maxlength="200") }}
+            {{ form.title(id="title", placeholder="一句话说清问题", maxlength=post_title_max_length) }}
             <span class="hint">例如：导出 CSV 时按钮被筛选框挡住</span>
             {% if form.title.errors %}
             <span class="error">{% for e in form.title.errors %}{{ e }}{% endfor %}</span>

@@ -1,0 +1,143 @@
+name: Bug 报告
+description: 报告「反馈平台」(feedback-platform) 的功能异常
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        开 issue 前请先确认三件事：
+        1. 这**不是安全漏洞**。越权访问、CSRF 绕过、SQL 注入、存储型 XSS、会话劫持、密钥泄露等问题，请按 [SECURITY.md](https://github.com/Qianxia666/feedback-platform/blob/main/SECURITY.md) 走私有渠道，不要开公开 issue。
+        2. 服务已按 [README 部署指南](https://github.com/Qianxia666/feedback-platform/blob/main/README.md) 启动，且 `/healthz` 能正常返回。
+        3. 贴出的日志与截图里**没有** `SECRET_KEY`、`ADMIN_PASSWORD`、真实用户数据或数据库导出文件。
+
+  - type: dropdown
+    id: deploy_mode
+    attributes:
+      label: 部署方式
+      options:
+        - Docker Compose（docker compose up -d，README 方式一）
+        - Docker 单容器（docker run --env-file .env）
+        - 本地运行（python -m flask --app app run --debug，README 方式二）
+        - Gunicorn 启动（反向代理后置部署）
+        - 其他（在下方说明）
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统 + Python 版本；用 Docker 时写镜像或 Docker 版本；界面问题再附浏览器与版本。
+      placeholder: 例如 Ubuntu 24.04 / Python 3.12.3 / Chrome 131
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 commit
+      description: 填 `git rev-parse --short HEAD` 的输出；下载 ZIP 部署则填解压目录名或下载日期。
+      placeholder: 例如 4f2a9c1，或 feedback-platform-main（2026-08-29 下载）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 出问题的功能
+      options:
+        - 反馈广场（首页 / 列表分页）
+        - 发布反馈（/create）
+        - 反馈详情（/post/<id>）
+        - 评论与回复（最多 5 层嵌套）
+        - 评论采纳 / 取消采纳
+        - 软删除与恢复（帖子 / 评论）
+        - 置顶 / 取消置顶
+        - 登录 / 注册 / 游客进入 / 记住我
+        - 个人主页与资料修改（/user/<username>、/edit-profile）
+        - 游客反馈审核（/admin/pending-posts）
+        - 用户管理、封禁与角色升降（/admin/users）
+        - 仪表盘（/admin/dashboard）
+        - 平台设置（/admin/settings）
+        - 数据库备份导出（/admin/export-database）
+        - 健康检查（/healthz）
+        - Docker 构建 / 启动 / 反向代理
+        - 其他（在下方说明）
+    validations:
+      required: true
+
+  - type: textarea
+    id: env_vars
+    attributes:
+      label: 已配置的环境变量（只写变量名，不写值）
+      description: 保留成 `变量=已设置` 形式，没设置的留空即可。**不要**粘贴真实密钥与管理员密码。
+      value: |
+        SECRET_KEY=
+        ADMIN_PASSWORD=已设置
+        DB_DIR=
+        COOKIE_SECURE=
+        FLASK_HOST=
+        PORT=
+        FLASK_APP=
+        FLASK_DEBUG=
+        MAX_CONTENT_LENGTH=
+        MAX_FORM_MEMORY_SIZE=
+        MAX_FORM_PARTS=
+        TRUST_PROXY_HEADERS=
+        TRUSTED_HOSTS=
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从启动服务写到你看到问题的那一步，越具体越好。
+      render: markdown
+      placeholder: |
+        1. cp .env.example .env 并填写 ADMIN_PASSWORD
+        2. docker compose up -d
+        3. 用管理员账号登录
+        4. 打开 /admin/settings 关闭「允许游客访问」
+        5. 换无痕窗口访问 /，出现 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      placeholder: 期望页面显示什么、期望接口返回什么状态码。
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 写明界面提示、HTTP 状态码，或异常堆栈的关键行。
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与报错
+      description: "`docker compose logs --tail=100` 的输出、本地终端报错、浏览器控制台报错。请脱敏；确实没有日志就写「无」。"
+      render: shell
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 issue，没有重复报告。
+          required: true
+        - label: 我已对照 README 的「常见问题」与 SECURITY.md 的已知限制，确认这不是预期行为。
+          required: true
+        - label: 我贴出的内容不含 SECRET_KEY、ADMIN_PASSWORD、他人隐私数据或数据库导出文件。
+          required: true
