@@ -34,6 +34,9 @@ document.addEventListener('DOMContentLoaded', function () {
 document.addEventListener('DOMContentLoaded', function () {
     var forms = document.querySelectorAll('form');
     Array.prototype.forEach.call(forms, function (form) {
+        // 下载型表单（如导出数据库）不会导航、也不会触发 pageshow，
+        // 打上 submitting 锁后就再也没有复原路径，第二次点击会被静默拦掉。
+        if (form.hasAttribute('data-skip-submit-guard')) return;
         form.addEventListener('submit', function (e) {
             if (e.defaultPrevented) return;                 // confirm() 已被取消
             if (form.getAttribute('data-submitting') === 'true') {

@@ -810,6 +810,12 @@ def create_app(config_class=Config):
 
         form = AdminEditProfileForm(user.username, user.email)
         if form.validate_on_submit():
+            # 共享游客账号的封禁开关只有管理员能改：模板对子管理员不渲染该字段，
+            # 缺失的复选框会被解析成 False，必须显式保留库里的值，否则子管理员
+            # 只改邮箱就会被判成「解封游客」而整单被拒。
+            if user.username == "tourist" and not current_user.is_admin:
+                form.is_banned.data = user.is_banned
+                form.banned_reason.data = user.banned_reason
             if (
                 user.username in {"admin", "tourist"}
                 and form.username.data != user.username
@@ -1362,7 +1368,12 @@ def create_app(config_class=Config):
             flash("该反馈已经置顶")
             return redirect(url_for("post", id=post_id))
 
-        post.pin()
+        try:
+            post.pin()
+        except sqlite3.IntegrityError:
+            # 页面打开后帖子被删除/拒绝：触发器拒绝置顶，给出可读提示而不是 500
+            flash("该反馈状态已变化，请刷新后重试")
+            return redirect(url_for("post", id=post_id))
 
         # 记录操作日志
         record_activity(

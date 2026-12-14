@@ -114,10 +114,10 @@ function dispatch(target, event) {
  * 起一个干净沙箱：先建好 form/button，再真实执行 static/js/paper.js 并触发
  * DOMContentLoaded（顺序与浏览器一致：脚本拿到的是已存在的 DOM）。
  */
-function createFixture() {
+function createFixture(formAttrs = {}) {
     registry = [];
 
-    const form = createElement('form', { method: 'post', action: '/login' });
+    const form = createElement('form', { method: 'post', action: '/login', ...formAttrs });
     const button = createElement('button', { type: 'submit' });
     form.appendChild(button);
 
@@ -142,9 +142,9 @@ function createFixture() {
     return { document, window, form, button };
 }
 
-/** 提交一次，把表单推进到「提交中」锁死态 */
+/** 提交一次，把表单推进到「提交中」锁死态；返回 defaultPrevented */
 function submitForm({ form }) {
-    form.dispatchEvent({ type: 'submit' });
+    return form.dispatchEvent({ type: 'submit' });
 }
 
 function pressKey({ document }, key) {
@@ -226,6 +226,18 @@ test('边界：没有 stuck 表单时按 Esc 不抛错、无副作用', () => {
     const env = createFixture();
     assert.doesNotThrow(() => pressKey(env, 'Escape'));
     assert.equal(env.button.disabled, false, '未提交过的按钮不应被改动');
+});
+
+test('下载型表单（data-skip-submit-guard）不打锁，连续两次提交都能发出去', () => {
+    // 导出数据库返回 attachment 下载，不会导航也不会触发 pageshow，
+    // 一旦打上 submitting 锁就再也没有复原路径，第二次点击被静默吞掉。
+    const env = createFixture({ 'data-skip-submit-guard': '' });
+
+    assert.equal(submitForm(env), false, '第一次提交不应被 preventDefault');
+    assert.equal(env.form.hasAttribute('data-submitting'), false, '下载型表单不应进入锁态');
+    assert.equal(env.button.disabled, false, '下载型表单的按钮不应被禁用');
+
+    assert.equal(submitForm(env), false, '第二次提交同样不应被拦掉');
 });
 
 /* ------------------------------------------------------------- 汇总 ---- */

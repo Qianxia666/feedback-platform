@@ -72,6 +72,7 @@
 
         <div class="form-section">
             <p class="form-section-title">状态</p>
+            {% if user.username != 'tourist' or current_user.is_admin %}
             <label class="check-box">
                 {{ form.is_banned(id="is_banned") }}
                 <span>
@@ -88,6 +89,9 @@
                 {{ form.banned_reason(id="banned_reason", rows=3) }}
                 {% if form.banned_reason.errors %}<span class="error">{{ form.banned_reason.errors[0] }}</span>{% endif %}
             </div>
+            {% else %}
+            <p class="hint">共享的游客账号当前为{% if user.is_banned %}已封禁{% else %}正常{% endif %}状态，封禁/解封只能由管理员操作。</p>
+            {% endif %}
         </div>
 
         <div class="form-foot">

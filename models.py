@@ -617,6 +617,10 @@ class User(UserMixin):
         self.banned_reason = banned_reason
         self.last_seen = last_seen
         self.auth_version = int(auth_version or 0)
+        # 只有本实例真正改过密码时才允许把 password/auth_version 写回；
+        # 编辑资料页持有的是打开页面那一刻的快照，整列写回会把用户刚在别处
+        # 改好的密码与版本号一起回滚（旧密码重新可用）。
+        self._credentials_dirty = False
 
     @property
     def is_system_account(self):
@@ -629,6 +633,7 @@ class User(UserMixin):
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
+        self._credentials_dirty = True
         if self.id is not None:
             self.auth_version += 1
 
@@ -668,19 +673,31 @@ class User(UserMixin):
                 )
                 self.id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
             else:
+                assignments = [
+                    "username = ?",
+                    "email = ?",
+                    "is_admin = ?",
+                    "is_sub_admin = ?",
+                    "is_banned = ?",
+                    "banned_reason = ?",
+                ]
+                params = [
+                    self.username,
+                    self.email,
+                    int(self.is_admin),
+                    int(self.is_sub_admin),
+                    int(self.is_banned),
+                    self.banned_reason,
+                ]
+                # 密码与 auth_version 只在本次确实改过密码时写回，避免用快照
+                # 覆盖并发修改（并让旧密码重新可用、当前会话被登出）。
+                if self._credentials_dirty:
+                    assignments[2:2] = ["password = ?", "auth_version = ?"]
+                    params[2:2] = [self.password_hash, self.auth_version]
+                params.append(self.id)
                 conn.execute(
-                    "UPDATE user SET username = ?, email = ?, password = ?, auth_version = ?, is_admin = ?, is_sub_admin = ?, is_banned = ?, banned_reason = ? WHERE id = ?",
-                    (
-                        self.username,
-                        self.email,
-                        self.password_hash,
-                        self.auth_version,
-                        int(self.is_admin),
-                        int(self.is_sub_admin),
-                        int(self.is_banned),
-                        self.banned_reason,
-                        self.id,
-                    ),
+                    f"UPDATE user SET {', '.join(assignments)} WHERE id = ?",
+                    params,
                 )
             conn.commit()
         except sqlite3.Error:
@@ -930,18 +947,45 @@ class Post:
             conn.close()
         return self
 
+    def _update_state(self, **fields):
+        """只更新指定列。
+
+        审核、置顶、删除都是独立的单列状态：若走 ``save()`` 整行写回，
+        两个管理操作并发时后写入者的快照会把对方的结果覆盖掉（例如已通过的
+        游客帖被置顶操作顺手改回待审核）。
+        """
+        assignments = ", ".join(f"{column} = ?" for column in fields)
+        params = list(fields.values())
+        params.append(self.id)
+        conn = get_db_connection()
+        try:
+            conn.execute(f"UPDATE post SET {assignments} WHERE id = ?", params)
+            conn.commit()
+        except sqlite3.Error:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return self
+
     def soft_delete(self, deleted_by_user_id):
         self.is_deleted = True
         self.deleted_at = datetime.now(UTC).isoformat()
         self.deleted_by = deleted_by_user_id
-        self.save()
+        self.is_pinned = False
+        self._update_state(
+            is_deleted=1,
+            deleted_at=self.deleted_at,
+            deleted_by=self.deleted_by,
+            is_pinned=0,
+        )
         return self
 
     def restore(self):
         self.is_deleted = False
         self.deleted_at = None
         self.deleted_by = None
-        self.save()
+        self._update_state(is_deleted=0, deleted_at=None, deleted_by=None)
         return self
 
     @property
@@ -1099,13 +1143,13 @@ class Post:
         if self.is_tourist_post and self.is_approved is not True:
             raise ValueError("待审核或已拒绝的游客反馈不能置顶")
         self.is_pinned = True
-        self.save()
+        self._update_state(is_pinned=1)
         return self
 
     def unpin(self):
         """取消反馈置顶"""
         self.is_pinned = False
-        self.save()
+        self._update_state(is_pinned=0)
         return self
 
     def approve(self):
@@ -1115,7 +1159,7 @@ class Post:
         if self.is_deleted:
             raise ValueError("已删除的反馈不能审核通过")
         self.is_approved = True
-        self.save()
+        self._update_state(is_approved=1)
         return self
 
     def reject(self):
@@ -1126,7 +1170,7 @@ class Post:
             raise ValueError("已删除的反馈不能执行审核操作")
         self.is_approved = False
         self.is_pinned = False
-        self.save()
+        self._update_state(is_approved=0, is_pinned=0)
         return self
 
 

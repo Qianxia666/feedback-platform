@@ -84,7 +84,7 @@
         </div>
     </form>
 
-    <form id="export-db-form" method="post" action="{{ url_for('export_database') }}" hidden>
+    <form id="export-db-form" method="post" action="{{ url_for('export_database') }}" data-skip-submit-guard hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     </form>
 </div>
