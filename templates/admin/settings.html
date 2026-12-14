@@ -22,7 +22,7 @@
         <h2 class="page-title" style="font-size: 20px;">公开规则</h2>
         <p class="page-lede">这两项开关决定未注册访客能看到什么、能做什么。</p>
         <ol class="aside-list">
-            <li>关闭游客登录后，未注册访客只能浏览。</li>
+            <li>关闭游客登录后，未注册访客需要先登录才能访问。</li>
             <li>游客回应需要单独开启。</li>
             <li>导出会下载完整的数据库文件。</li>
         </ol>
@@ -76,10 +76,16 @@
 
         <div class="form-foot">
             <button type="submit" class="btn btn-primary">保存设置</button>
-            <button type="submit" formaction="{{ url_for('export_database') }}" formmethod="post" class="btn btn-ghost"
+            {# 导出是独立动作：放在本表单内会把未保存的改动一起 POST 给导出路由，
+               改动被静默丢弃。用 form 属性把按钮关联到下面独立的表单。 #}
+            <button type="submit" form="export-db-form" class="btn btn-ghost"
                 onclick="return confirm('确定导出数据库？将下载完整的数据文件。')">导出数据库</button>
             <span class="note">导出包含全部用户与反馈数据</span>
         </div>
+    </form>
+
+    <form id="export-db-form" method="post" action="{{ url_for('export_database') }}" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     </form>
 </div>
 {% endblock %}

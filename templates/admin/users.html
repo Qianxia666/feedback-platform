@@ -56,10 +56,14 @@
                     <td class="hide-sm"><span class="mono">{{ user.created_at|format_datetime('%Y-%m-%d') if user.created_at else '—' }}</span></td>
                     <td>
                         <div class="row-actions">
+                            {# 与后端守卫保持一致：tourist 不能被授予管理权限，封禁/解封
+                               tourist 等于开关游客访问，只有管理员能操作；系统管理员
+                               账号（admin）不允许被任何人在列表里封禁。 #}
+                            {% set can_toggle_ban = user.username != 'admin' and (current_user.is_admin or user.username != 'tourist') %}
                             {% if current_user.is_admin or (current_user.is_sub_admin and not user.is_admin and not user.is_sub_admin) %}
                             <a class="btn-quiet" href="{{ url_for('edit_user', user_id=user.id) }}">编辑</a>
 
-                            {% if current_user.is_admin %}
+                            {% if current_user.is_admin and user.username != 'tourist' %}
                                 {% if not user.is_admin and not user.is_sub_admin %}
                                 <form method="post" action="{{ url_for('promote_user', user_id=user.id, role='sub_admin') }}">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -73,6 +77,7 @@
                                 {% endif %}
                             {% endif %}
 
+                            {% if can_toggle_ban %}
                             {% if user.is_banned %}
                             <form method="post" action="{{ url_for('unban_user', user_id=user.id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -80,6 +85,7 @@
                             </form>
                             {% elif user.id != current_user.id %}
                             <a class="btn-quiet is-danger" href="{{ url_for('ban_user', user_id=user.id) }}">封禁</a>
+                            {% endif %}
                             {% endif %}
                             {% endif %}
                         </div>
