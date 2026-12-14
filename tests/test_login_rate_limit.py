@@ -108,6 +108,53 @@ class LoginRateLimitTestCase(unittest.TestCase):
         self.assertFalse(LoginAttempt.is_blocked("203.0.113.9:person"))
         self.assertEqual(LoginAttempt.failure_count(ATTEMPT_KEY), 0)
 
+    def test_ip_bucket_blocks_spraying_across_usernames(self):
+        """换用户名喷洒密码：用户名维度各自计数，IP 维度兜底。"""
+        for index in range(LoginAttempt.MAX_IP_FAILURES):
+            response = self.login(f"spray{index}", "wrong-password")
+            self.assertEqual(response.status_code, 302)
+
+        self.assertEqual(
+            LoginAttempt.failure_count(f"ip:{CLIENT}"), LoginAttempt.MAX_IP_FAILURES
+        )
+        self.assertFalse(LoginAttempt.is_blocked(ATTEMPT_KEY))
+
+        response = self.login("person", USER_PASSWORD)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].endswith("/login"))
+        with self.client.session_transaction() as session:
+            self.assertNotIn("_user_id", session)
+
+    def test_successful_login_does_not_clear_ip_bucket(self):
+        """否则一个已知有效账号就能反复把喷洒计数清零。"""
+        self.login("person", "wrong-password")
+        self.assertEqual(LoginAttempt.failure_count(f"ip:{CLIENT}"), 1)
+
+        self.login("person", USER_PASSWORD)
+
+        self.assertEqual(LoginAttempt.failure_count(ATTEMPT_KEY), 0)
+        self.assertEqual(LoginAttempt.failure_count(f"ip:{CLIENT}"), 1)
+
+    def test_expired_ip_failures_stop_blocking(self):
+        for index in range(LoginAttempt.MAX_IP_FAILURES):
+            self.login(f"spray{index}", "wrong-password")
+        conn = models.get_db_connection()
+        try:
+            conn.execute("UPDATE login_attempt SET created_at = '2000-01-01 00:00:00'")
+            conn.commit()
+        finally:
+            conn.close()
+
+        self.assertFalse(
+            LoginAttempt.is_blocked(
+                f"ip:{CLIENT}", max_failures=LoginAttempt.MAX_IP_FAILURES
+            )
+        )
+        response = self.login("person", USER_PASSWORD)
+        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as session:
+            self.assertIn("_user_id", session)
+
 
 if __name__ == "__main__":
     unittest.main()

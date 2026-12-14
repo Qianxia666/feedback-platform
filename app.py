@@ -43,6 +43,7 @@ from forms import (
     LoginForm,
     PostForm,
     RegisterForm,
+    normalize_email,
 )
 from models import (
     ActivityLog,
@@ -504,18 +505,25 @@ def create_app(config_class=Config):
             client_id = client_identifier()
             # key 带用户名：避免同一 NAT 出口下别人的失败次数把无关账号一起锁死。
             attempt_key = f"{client_id}:{(form.username.data or '').strip().lower()}"
-            if LoginAttempt.is_blocked(attempt_key):
+            # 同一 IP 再聚合一层：只按用户名计数时，换个用户名就能无限喷洒密码。
+            ip_key = f"ip:{client_id}"
+            if LoginAttempt.is_blocked(attempt_key) or LoginAttempt.is_blocked(
+                ip_key, max_failures=LoginAttempt.MAX_IP_FAILURES
+            ):
                 app.logger.warning("登录尝试被限流: client=%s", client_id)
                 flash("登录失败次数过多，请 15 分钟后再试。")
                 return redirect(url_for("login"))
             user = User.get_by_username_ci(form.username.data)
             if user is None or not user.check_password(form.password.data):
                 LoginAttempt.record_failure(attempt_key)
+                LoginAttempt.record_failure(ip_key)
                 flash("用户名或密码错误")
                 return redirect(url_for("login"))
             if user.is_banned:
                 flash("您的账号已被封禁，无法登录。如有疑问，请联系管理员。")
                 return redirect(url_for("login"))
+            # 只清用户名维度：IP 维度留给窗口自然过期，否则攻击者用一个已
+            # 知晓的合法账号反复登录就能把喷洒计数清零。
             LoginAttempt.clear(attempt_key)
             login_user(user, remember=form.remember_me.data)
             next_page = request.args.get("next")
@@ -691,9 +699,14 @@ def create_app(config_class=Config):
             ):
                 flash("系统管理员账号不能更改用户名")
                 return redirect(url_for("edit_profile"))
-            # 验证当前密码
-            if form.password.data and not form.current_password.data:
-                flash("修改密码前请输入当前密码")
+            # 验证当前密码：改密码、改用户名或改邮箱都属于身份变更。
+            identity_changed = (
+                current_user.username != form.username.data
+                or normalize_email(current_user.email) != form.email.data
+            )
+            requires_password = form.password.data or identity_changed
+            if requires_password and not form.current_password.data:
+                flash("修改用户名、邮箱或密码前请输入当前密码")
                 return redirect(url_for("edit_profile"))
             if form.current_password.data and not current_user.check_password(
                 form.current_password.data
@@ -797,6 +810,18 @@ def create_app(config_class=Config):
                 form.is_admin.data or form.is_sub_admin.data
             ):
                 flash("游客账号不能被授予管理权限")
+                return redirect(url_for("edit_user", user_id=user.id))
+            # tourist 是全站共享账号，封禁它等于关闭游客访问，只有管理员能动。
+            if (
+                user.username == "tourist"
+                and form.is_banned.data
+                and not current_user.is_admin
+            ):
+                flash("共享的游客账号只能由管理员封禁，否则等于关闭游客访问")
+                return redirect(url_for("edit_user", user_id=user.id))
+            # 重置密码等于接管账号，只有管理员可以执行。
+            if form.password.data and not current_user.is_admin:
+                flash("只有管理员可以重置用户密码")
                 return redirect(url_for("edit_user", user_id=user.id))
             if user.username == "admin" and (
                 not form.is_admin.data or form.is_sub_admin.data or form.is_banned.data
@@ -920,6 +945,10 @@ def create_app(config_class=Config):
 
         if user.username == "admin":
             flash("系统管理员账号不能被封禁")
+            return redirect(url_for("admin_users"))
+        # tourist 是全站共享账号，封禁它等于关闭游客访问，只有管理员能动。
+        if user.username == "tourist" and not current_user.is_admin:
+            flash("共享的游客账号只能由管理员封禁，否则等于关闭游客访问")
             return redirect(url_for("admin_users"))
         # 不能封禁自己
         if user.id == current_user.id:

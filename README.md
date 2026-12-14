@@ -161,7 +161,7 @@ FLASK_HOST=0.0.0.0 python app.py
 | `SECRET_KEY_FILE` | `$DB_DIR/.secret_key` | 自动生成密钥的保存路径，必须是普通文件，权限 `0600`；容器启动脚本固定使用 `/app/data/.secret_key` |
 | `DB_DIR` | 项目根目录；容器内 `/app/data` | SQLite 数据库与会话密钥所在目录 |
 | `COOKIE_SECURE` | `false` | 为 `true` 时会话与记住我 Cookie 只通过 HTTPS 发送 |
-| `TRUSTED_HOSTS` | 空（compose 默认 `localhost,127.0.0.1`） | 逗号分隔的 Host 白名单；为空时不校验 Host。非空时必须包含健康检查使用的 `127.0.0.1` |
+| `TRUSTED_HOSTS` | 空（compose 未设置时为 `localhost,127.0.0.1`） | 逗号分隔的 Host 白名单；为空时不校验 Host。非空时必须包含健康检查使用的 `127.0.0.1`；compose 用 `${TRUSTED_HOSTS-localhost,127.0.0.1}` 传值，显式设为空即关闭 Host 校验 |
 | `TRUST_PROXY_HEADERS` | `false` | 为 `true` 时登录限流取 `X-Forwarded-For` 最右一跳 |
 | `MAX_CONTENT_LENGTH` | `1048576` | 请求体上限，单位字节（1 MiB） |
 | `MAX_FORM_MEMORY_SIZE` | `262144` | 表单解析内存上限，单位字节（256 KiB） |
@@ -173,7 +173,7 @@ FLASK_HOST=0.0.0.0 python app.py
 | `THREADS` | `2` | 每个进程的线程数，允许 1–64 |
 | `LOG_LEVEL` | `info` | gunicorn 日志级别，可选 `debug`、`info`、`warning`、`error`、`critical` |
 
-`docker-compose.yml` 向容器透传 `SECRET_KEY`、`ADMIN_PASSWORD`、`COOKIE_SECURE`、`MAX_CONTENT_LENGTH`、`MAX_FORM_MEMORY_SIZE`、`MAX_FORM_PARTS`、`TRUSTED_HOSTS`、`TRUST_PROXY_HEADERS`、`FLASK_APP`、`FLASK_DEBUG`、`FLASK_HOST`、`DB_DIR`；其中 `TRUSTED_HOSTS` 未设置时默认为 `localhost,127.0.0.1`，保证容器健康检查不会被 Host 校验拒绝。要覆盖 `WORKERS`、`THREADS`、`LOG_LEVEL`，需要在 compose 现有的 `environment` 列表中追加对应条目：
+`docker-compose.yml` 向容器透传 `SECRET_KEY`、`ADMIN_PASSWORD`、`COOKIE_SECURE`、`MAX_CONTENT_LENGTH`、`MAX_FORM_MEMORY_SIZE`、`MAX_FORM_PARTS`、`TRUSTED_HOSTS`、`TRUST_PROXY_HEADERS`、`FLASK_APP`、`FLASK_DEBUG`、`FLASK_HOST`、`DB_DIR`；其中 `TRUSTED_HOSTS` 未设置时默认为 `localhost,127.0.0.1`，保证容器健康检查不会被 Host 校验拒绝；显式写 `TRUSTED_HOSTS=`（空值）时按单横线展开规则保留空串，Host 校验随之关闭，反向代理已自行校验 Host 的场景才会用到。要覆盖 `WORKERS`、`THREADS`、`LOG_LEVEL`，需要在 compose 现有的 `environment` 列表中追加对应条目：
 
 ```yaml
       - WORKERS=4
@@ -196,7 +196,7 @@ FLASK_HOST=0.0.0.0 python app.py
 #### 反馈与评论
 
 - 点击顶部的“提一条”或首页浮动按钮发布反馈。标题 3–100 个字符，内容 10–1000 个字符。
-- 注册用户发布后立即公开；游客发布后进入待审核队列，通过前只有作者本人和管理员能看到。
+- 注册用户发布后立即公开；游客发布后进入待审核队列，通过前只有审核人员（管理员与子管理员）能看到。
 - 反馈详情页的评论框支持回复：点击某条评论的“回复”会带上 `parent_id`。评论 2–500 个字符，最多 5 层嵌套；支持 `Ctrl` / `Cmd` + `Enter` 提交。
 - 反馈作者或管理员/子管理员可以采纳一条评论，也可以取消采纳；同一反馈同时最多一条有效采纳评论。普通用户不能采纳自己的评论。
 - 删除为软删除。作者可以删除自己的反馈与评论；管理员和子管理员可以删除任意内容并恢复。游客不能执行删除。
@@ -205,7 +205,7 @@ FLASK_HOST=0.0.0.0 python app.py
 
 - “管理台”入口只对管理员和子管理员显示。页面分为“概览”“用户”“审核”“设置”，其中“设置”仅管理员可见。
 - 概览：用户数、反馈数、今日新增、待审核数量与占比、已删除/置顶数量，以及最近 10 条活动日志。
-- 用户：分页列出账号，可进入个人主页、编辑资料、封禁/解封；只有管理员可以授予或取消管理员、子管理员角色。没有管理员新建账号的入口，账号通过注册页创建。
+- 用户：分页列出账号，可进入个人主页、编辑资料、封禁/解封；只有管理员可以授予或取消角色、重置用户密码，以及封禁全站共享的 `tourist` 账号（封禁它等于关闭游客访问）。没有管理员新建账号的入口，账号通过注册页创建。
 - 审核：按“待审核”“已拒绝”“已删除”查看游客反馈，执行通过、拒绝或恢复。
 - 设置：修改平台名称（1–80 个字符）、是否允许游客登录、是否允许游客评论、系统时区；页面提供“导出数据库”按钮。服务端接受任意合法的 `pytz` 时区，页面下拉框列出 6 个常用时区。默认值为平台名称“反馈平台”、两个游客开关均为 `true`、时区 `Asia/Shanghai`；修改后写入 `settings` 表并立即生效。
 - 时间显示与“今日”统计按设置中的时区计算，默认 `Asia/Shanghai`。
@@ -246,7 +246,7 @@ FLASK_HOST=0.0.0.0 python app.py
 | POST | `/admin/user/<int:user_id>/promote/<role>` | 管理员 | `role` 为 `admin` 或 `sub_admin` |
 | POST | `/admin/user/<int:user_id>/demote` | 管理员 | 取消管理员或子管理员角色 |
 | GET, POST | `/create` | 登录 | 发布反馈；游客需要 `allow_tourist = true` |
-| GET, POST | `/post/<int:id>` | 登录 | 反馈详情；POST 提交评论。待审核/已拒绝/已删除内容仅作者与管理员/子管理员可见 |
+| GET, POST | `/post/<int:id>` | 登录 | 反馈详情；POST 提交评论。待审核/已拒绝的游客反馈仅管理员/子管理员可见；已删除内容仅作者与管理员/子管理员可见 |
 | POST | `/post/<int:post_id>/delete` | 登录 | 作者或管理员/子管理员；游客禁止 |
 | POST | `/post/<int:post_id>/pin` | 管理员、子管理员 | 置顶；已删除或未通过审核的游客反馈不能置顶 |
 | POST | `/post/<int:post_id>/unpin` | 管理员、子管理员 | 取消置顶 |
@@ -267,7 +267,7 @@ FLASK_HOST=0.0.0.0 python app.py
 ### 安全设计
 
 - **CSRF** — `CSRFProtect(app)` 全局启用，所有修改型表单都带 `csrf_token`；`WTF_CSRF_TIME_LIMIT = 3600` 秒。
-- **登录限流** — 按“客户端地址 + 用户名”记录失败，15 分钟内失败 5 次后拒绝登录；成功登录会清除该键。默认取 `request.remote_addr`，只有 `TRUST_PROXY_HEADERS=true` 时才读取 `X-Forwarded-For`，并取最右一跳、校验 IP 格式。
+- **登录限流** — 两个维度同时生效：按“客户端地址 + 用户名”记录失败，15 分钟内失败 5 次后拒绝登录，成功登录会清除该键；再按客户端地址单独聚合，15 分钟内失败 30 次同样拒绝，避免换用户名无限喷洒密码，该维度只在窗口过期后重置。默认取 `request.remote_addr`，只有 `TRUST_PROXY_HEADERS=true` 时才读取 `X-Forwarded-For`，并取最右一跳、校验 IP 格式。
 - **会话** — 会话 Cookie 名为 `feedback_session`，`HttpOnly`、`SameSite=Lax`，`COOKIE_SECURE=true` 时加 `Secure`；remember Cookie 有效期 14 天。会话 ID 包含 `auth_version`，修改密码后旧会话和 remember token 失效。
 - **开放重定向防护** — 登录后的 `next` 必须是以 `/` 开头的站内路径，拒绝带 scheme、netloc、`//` 或反斜杠的值。
 - **XSS** — Jinja2 自动转义；`nl2br` 过滤器先 `escape` 再把换行替换为 `<br>`，不会把用户内容当作 HTML 渲染。
@@ -354,7 +354,7 @@ FLASK_HOST=0.0.0.0 python app.py
 
 **设置了 `TRUSTED_HOSTS` 后容器显示 `unhealthy`**
 
-容器健康检查访问 `http://127.0.0.1:5000/healthz`。`TRUSTED_HOSTS` 必须保留 `127.0.0.1`，例如 `example.com,www.example.com,127.0.0.1`，否则健康检查会被 Host 校验拒绝。compose 的默认值已包含 `localhost,127.0.0.1`，但在 `.env` 里显式覆盖时不会自动补上。
+容器健康检查访问 `http://127.0.0.1:5000/healthz`。`TRUSTED_HOSTS` 必须保留 `127.0.0.1`，例如 `example.com,www.example.com,127.0.0.1`，否则健康检查会被 Host 校验拒绝。compose 的默认值已包含 `localhost,127.0.0.1`，但在 `.env` 里显式覆盖时不会自动补上。compose 使用 `${TRUSTED_HOSTS-localhost,127.0.0.1}`：不设置该变量才套用默认值，显式写成 `TRUSTED_HOSTS=` 会保留空串并关闭 Host 校验。
 
 **在 `.env` 里设置了 `WORKERS`、`THREADS` 或 `LOG_LEVEL`，但没有生效**
 
@@ -391,7 +391,7 @@ Feedback Platform is a feedback ledger and lightweight ticket system built with 
 
 ### Features
 
-- **Guest submissions with moderation** — Tourist posts have `is_approved = NULL` and are visible only to their author and staff until approved; rejected posts remain available in a dedicated view.
+- **Guest submissions with moderation** — Tourist posts have `is_approved = NULL` and are visible only to staff until approved; rejected posts remain available in a dedicated view.
 - **Four-role model** — Administrator, sub-administrator, regular user, and a shared tourist account. Role rules are enforced in the model layer and by SQLite triggers.
 - **Threaded comments and one accepted answer** — Replies nest up to `MAX_COMMENT_DEPTH = 5`; each post can have at most one active accepted comment, which marks the post as solved.
 - **Soft deletion and restore** — Posts and comments are soft-deleted. Staff can inspect and restore them, and deleted comments keep a placeholder so reply threads remain readable.
@@ -440,7 +440,7 @@ flowchart TD
 
     TP --> R{"Admin / sub-admin review"}
     R -->|"Approve"| PUB["Visible in the ledger"]
-    R -->|"Reject"| REJ["Rejected<br/>author and staff only"]
+    R -->|"Reject"| REJ["Rejected<br/>staff only"]
 
     UP --> PUB
     PUB --> C["Comments / replies<br/>up to 5 levels"]
@@ -534,7 +534,7 @@ Running locally does not read `.env`. The database and auto-generated key live i
 | `SECRET_KEY_FILE` | `$DB_DIR/.secret_key` | Path for the generated key; must be a regular file with mode `0600`. The container entrypoint always uses `/app/data/.secret_key` |
 | `DB_DIR` | Project root; `/app/data` in the container | Directory holding the SQLite database and session key |
 | `COOKIE_SECURE` | `false` | When `true`, session and remember cookies are sent over HTTPS only |
-| `TRUSTED_HOSTS` | Empty (compose defaults to `localhost,127.0.0.1`) | Comma-separated Host allowlist; no Host validation when empty. When set, it must include `127.0.0.1` for the health check |
+| `TRUSTED_HOSTS` | Empty (`localhost,127.0.0.1` when unset in compose) | Comma-separated Host allowlist; no Host validation when empty. When set, it must include `127.0.0.1` for the health check; compose uses `${TRUSTED_HOSTS-localhost,127.0.0.1}`, so an explicit empty value disables Host validation |
 | `TRUST_PROXY_HEADERS` | `false` | When `true`, login rate limiting uses the rightmost `X-Forwarded-For` address |
 | `MAX_CONTENT_LENGTH` | `1048576` | Request body limit in bytes (1 MiB) |
 | `MAX_FORM_MEMORY_SIZE` | `262144` | Form parsing memory limit in bytes (256 KiB) |
@@ -546,7 +546,7 @@ Running locally does not read `.env`. The database and auto-generated key live i
 | `THREADS` | `2` | Threads per worker, 1–64 |
 | `LOG_LEVEL` | `info` | Gunicorn log level: `debug`, `info`, `warning`, `error`, or `critical` |
 
-`docker-compose.yml` passes `SECRET_KEY`, `ADMIN_PASSWORD`, `COOKIE_SECURE`, `MAX_CONTENT_LENGTH`, `MAX_FORM_MEMORY_SIZE`, `MAX_FORM_PARTS`, `TRUSTED_HOSTS`, `TRUST_PROXY_HEADERS`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_HOST`, and `DB_DIR` into the container. When `TRUSTED_HOSTS` is unset it defaults to `localhost,127.0.0.1`, so the container health check is never rejected by Host validation. To override `WORKERS`, `THREADS`, or `LOG_LEVEL`, append entries to the existing compose `environment` list:
+`docker-compose.yml` passes `SECRET_KEY`, `ADMIN_PASSWORD`, `COOKIE_SECURE`, `MAX_CONTENT_LENGTH`, `MAX_FORM_MEMORY_SIZE`, `MAX_FORM_PARTS`, `TRUSTED_HOSTS`, `TRUST_PROXY_HEADERS`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_HOST`, and `DB_DIR` into the container. When `TRUSTED_HOSTS` is unset it defaults to `localhost,127.0.0.1`, so the container health check is never rejected by Host validation; setting it to an empty value (`TRUSTED_HOSTS=`) keeps the empty string and therefore disables Host validation, which only makes sense when a reverse proxy validates `Host` itself. To override `WORKERS`, `THREADS`, or `LOG_LEVEL`, append entries to the existing compose `environment` list:
 
 ```yaml
       - WORKERS=4
@@ -569,7 +569,7 @@ Values placed only in `.env` are not visible inside the container. Recreate the 
 #### Posts and comments
 
 - Use “New post” in the top bar or the floating button on the home page. Titles are 3–100 characters; bodies are 10–1000 characters.
-- Regular users publish immediately. Tourist posts enter the moderation queue and are visible only to their author and staff until approved.
+- Regular users publish immediately. Tourist posts enter the moderation queue and are visible only to staff until approved.
 - On a post page, “Reply” fills the hidden `parent_id`. Comments are 2–500 characters and nest up to 5 levels. `Ctrl` / `Cmd` + `Enter` submits the comment form.
 - The post author or staff can accept one comment and cancel acceptance. A post has at most one active accepted comment. Regular users cannot accept their own comments.
 - Deletion is soft. Authors can delete their own posts and comments; staff can delete and restore anything. Tourists cannot delete content.
@@ -578,7 +578,7 @@ Values placed only in `.env` are not visible inside the container. Recreate the 
 
 - The “Admin” entry is visible to administrators and sub-administrators. Tabs are Overview, Users, Review, and Settings; Settings is admin-only.
 - Overview shows user and post counts, today's new users and posts, pending moderation and its share, deleted/pinned counts, and the 10 most recent activity entries.
-- Users lists accounts with pagination. Staff can open profiles, edit accounts, and ban/unban. Only administrators can grant or revoke admin and sub-admin roles. There is no admin-side account creation; accounts come from the registration page.
+- Users lists accounts with pagination. Staff can open profiles, edit accounts, and ban/unban. Only administrators can grant or revoke roles, reset user passwords, and ban the shared `tourist` account (banning it turns guest access off). There is no admin-side account creation; accounts come from the registration page.
 - Review provides pending, rejected, and deleted views for tourist posts, with approve, reject, and restore actions.
 - Settings edits the platform name (1–80 characters), guest login, guest commenting, and the system timezone. The same page offers database export. The server accepts any valid `pytz` timezone; the form lists six common ones. Defaults are the name “反馈平台”, both guest switches `true`, and `Asia/Shanghai`; changes are written to the `settings` table and take effect immediately.
 - Displayed times and “today” statistics use the configured timezone, defaulting to `Asia/Shanghai`.
@@ -617,7 +617,7 @@ The application renders HTML; there is no separate JSON API. Except for `/health
 | POST | `/admin/user/<int:user_id>/promote/<role>` | Admin | `role` is `admin` or `sub_admin` |
 | POST | `/admin/user/<int:user_id>/demote` | Admin | Remove admin or sub-admin role |
 | GET, POST | `/create` | Signed in | Publish a post; tourists require `allow_tourist = true` |
-| GET, POST | `/post/<int:id>` | Signed in | Post detail; POST adds a comment. Pending, rejected, and deleted posts are limited to the author and staff |
+| GET, POST | `/post/<int:id>` | Signed in | Post detail; POST adds a comment. Pending and rejected tourist posts are staff-only; deleted posts are limited to the author and staff |
 | POST | `/post/<int:post_id>/delete` | Signed in | Author or staff; tourists are rejected |
 | POST | `/post/<int:post_id>/pin` | Admin, sub-admin | Pin; deleted or unapproved tourist posts cannot be pinned |
 | POST | `/post/<int:post_id>/unpin` | Admin, sub-admin | Unpin |
@@ -638,7 +638,7 @@ Error handlers cover 400, 403, 404, 413, and 500. Untrusted Hosts also receive a
 ### Security
 
 - **CSRF** — `CSRFProtect(app)` is enabled globally; every mutating form carries a `csrf_token`. `WTF_CSRF_TIME_LIMIT = 3600` seconds.
-- **Login rate limiting** — Failures are counted per client address plus username. Five failures within 15 minutes block further attempts; a successful login clears the counter. The client address is `request.remote_addr` by default. `X-Forwarded-For` is read only when `TRUST_PROXY_HEADERS=true`, using the rightmost valid IP.
+- **Login rate limiting** — Two dimensions apply at once: failures are counted per client address plus username (five failures within 15 minutes block further attempts, and a successful login clears that key), and separately per client address (30 failures within 15 minutes block too, which stops password spraying across usernames and only resets when the window expires). The client address is `request.remote_addr` by default. `X-Forwarded-For` is read only when `TRUST_PROXY_HEADERS=true`, using the rightmost valid IP.
 - **Sessions** — The session cookie is named `feedback_session` and is `HttpOnly` and `SameSite=Lax`; `COOKIE_SECURE=true` adds `Secure`. The remember cookie lasts 14 days. Session IDs include `auth_version`, so a password change invalidates old sessions and remember tokens.
 - **Open redirect protection** — `next` must start with `/` and must not contain a scheme, netloc, `//`, or a backslash.
 - **XSS** — Jinja2 autoescaping is active. The `nl2br` filter escapes content before inserting `<br>`, so user text is never treated as HTML.
@@ -725,7 +725,7 @@ The variable is used only when no `admin` row exists. After bootstrap, change th
 
 **The container becomes `unhealthy` after I set `TRUSTED_HOSTS`**
 
-The container health check requests `http://127.0.0.1:5000/healthz`. `TRUSTED_HOSTS` must keep `127.0.0.1`, for example `example.com,www.example.com,127.0.0.1`; otherwise Host validation rejects the probe. The compose default already includes `localhost,127.0.0.1`, but an explicit override in `.env` does not add it back.
+The container health check requests `http://127.0.0.1:5000/healthz`. `TRUSTED_HOSTS` must keep `127.0.0.1`, for example `example.com,www.example.com,127.0.0.1`; otherwise Host validation rejects the probe. The compose default already includes `localhost,127.0.0.1`, but an explicit override in `.env` does not add it back. Compose uses `${TRUSTED_HOSTS-localhost,127.0.0.1}`: the default applies only when the variable is unset, while `TRUSTED_HOSTS=` keeps an empty string and turns Host validation off.
 
 **I set `WORKERS`, `THREADS`, or `LOG_LEVEL` in `.env`, but nothing changed**
 

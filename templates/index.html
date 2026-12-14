@@ -30,14 +30,10 @@
     <span>管理员视图，普通用户看不到这一页。</span>
     <a href="{{ url_for('index') }}">返回普通视图</a>
 </div>
-{% elif current_user.is_authenticated and current_user.username == 'tourist' %}
+{% elif current_user.username == 'tourist' %}
 <div class="notice">
     <span class="notice-tag">游客</span>
     <span>你正在以游客身份浏览。提交的内容需要审核后才会进入台账。</span>
-</div>
-{% elif not current_user.is_authenticated %}
-<div class="notice">
-    <span>未登录只能查看。<a href="{{ url_for('login') }}">登录</a> 后可以提交反馈、接收处理进度。</span>
 </div>
 {% endif %}
 

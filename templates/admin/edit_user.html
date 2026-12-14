@@ -31,6 +31,7 @@
             {% if form.email.errors %}<span class="error">{{ form.email.errors[0] }}</span>{% endif %}
         </div>
 
+        {% if current_user.is_admin %}
         <div class="field {% if form.password.errors %}has-error{% endif %}">
             <label class="field-label" for="password">新密码 <span class="opt">留空保持不变</span></label>
             {{ form.password(id="password") }}
@@ -42,6 +43,7 @@
             {{ form.password2(id="password2") }}
             {% if form.password2.errors %}<span class="error">{{ form.password2.errors[0] }}</span>{% endif %}
         </div>
+        {% endif %}
 
         <div class="form-section">
             <p class="form-section-title">权限</p>

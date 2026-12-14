@@ -18,7 +18,8 @@ services:
       - MAX_FORM_MEMORY_SIZE=${MAX_FORM_MEMORY_SIZE:-262144}
       - MAX_FORM_PARTS=${MAX_FORM_PARTS:-64}
       # 默认放行本机，否则容器健康检查（Host: 127.0.0.1:5000）会被 400 拒绝。
-      - "TRUSTED_HOSTS=${TRUSTED_HOSTS:-localhost,127.0.0.1}"
+      # 单横线：未设置时才用默认值；显式留空（TRUSTED_HOSTS=）表示不校验 Host。
+      - "TRUSTED_HOSTS=${TRUSTED_HOSTS-localhost,127.0.0.1}"
       - TRUST_PROXY_HEADERS=${TRUST_PROXY_HEADERS:-false}
       - FLASK_APP=app.py
       - FLASK_DEBUG=${FLASK_DEBUG:-0}

@@ -465,7 +465,7 @@ class FeedbackPlatformTestCase(unittest.TestCase):
             data={
                 "username": "editor2",
                 "email": "editor2@example.com",
-                "current_password": "",
+                "current_password": USER_PASSWORD,
                 "password": "",
                 "password2": "",
             },

@@ -11,7 +11,7 @@
         <ol class="aside-list">
             <li>改用户名后，之前的内容会一并更新署名。</li>
             <li>邮箱只用于找回账号，不会公开。</li>
-            <li>不修改密码时，把密码三项留空即可。</li>
+            <li>改用户名、邮箱或密码时都要输入当前密码。</li>
         </ol>
     </aside>
 
@@ -35,7 +35,7 @@
         </div>
 
         <div class="field {% if form.current_password.errors %}has-error{% endif %}">
-            <label class="field-label" for="current_password">当前密码 <span class="opt">修改密码时填写</span></label>
+            <label class="field-label" for="current_password">当前密码 <span class="opt">改用户名、邮箱或密码时填写</span></label>
             {{ form.current_password(id="current_password", autocomplete="current-password") }}
             {% if form.current_password.errors %}
             <span class="error">{% for e in form.current_password.errors %}{{ e }}{% endfor %}</span>

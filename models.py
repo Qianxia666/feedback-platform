@@ -1701,6 +1701,8 @@ class LoginAttempt:
     """按来源标识统计登录失败次数，实现滑动窗口限流。"""
 
     MAX_FAILURES = 5
+    # 同一 IP 换用户名喷洒密码时只靠用户名维度拦不住，单独聚合阈值放宽。
+    MAX_IP_FAILURES = 30
     WINDOW_SECONDS = 900
 
     @staticmethod
