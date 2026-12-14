@@ -39,7 +39,7 @@
         <div class="form-foot">
             {{ form.submit(value="提交", class="btn btn-primary") }}
             <a class="form-cancel" href="{{ url_for('index') }}">取消</a>
-            <span class="note">提交后会立即出现在台账里</span>
+            <span class="note">{% if current_user.username == 'tourist' %}提交后需管理员审核通过才会出现在台账里{% else %}提交后会立即出现在台账里{% endif %}</span>
         </div>
     </form>
 </div>

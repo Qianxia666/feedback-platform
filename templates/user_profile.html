@@ -2,6 +2,12 @@
 
 {% block content %}
 {% set is_staff = current_user.is_authenticated and (current_user.is_admin or current_user.is_sub_admin) %}
+{# 与后端路由保持同一套横向权限：子管理员不能管理其他管理账号，系统账号
+   与共享游客账号的封禁/解封/授角色只有管理员能动。不复刻这些规则会让按钮
+   全部变成「点击后 flash 报错并弹回」的死入口。 #}
+{% set can_manage_user = current_user.is_admin or (current_user.is_sub_admin and not user.is_admin and not user.is_sub_admin) %}
+{% set can_ban_user = can_manage_user and user.username != 'admin' and (user.username != 'tourist' or current_user.is_admin) %}
+{% set can_promote_user = current_user.is_admin and user.username != 'tourist' %}
 
 <div class="profile-head">
     <span class="avatar-lg">{{ user.username[0]|upper }}</span>
@@ -31,7 +37,10 @@
         {% endif %}
 
         {% if is_staff and current_user.id != user.id %}
+            {% if can_manage_user %}
             <a class="btn btn-ghost" href="{{ url_for('edit_user', user_id=user.id) }}">编辑用户</a>
+            {% endif %}
+            {% if can_ban_user %}
             {% if user.is_banned %}
             <form method="post" action="{{ url_for('unban_user', user_id=user.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -40,12 +49,13 @@
             {% else %}
             <a class="btn btn-danger" href="{{ url_for('ban_user', user_id=user.id) }}">封禁</a>
             {% endif %}
-            {% if current_user.is_admin and not user.is_admin and not user.is_sub_admin %}
+            {% endif %}
+            {% if can_promote_user and not user.is_admin and not user.is_sub_admin %}
             <form method="post" action="{{ url_for('promote_user', user_id=user.id, role='sub_admin') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-ghost">设为子管理员</button>
             </form>
-            {% elif current_user.is_admin and user.is_sub_admin %}
+            {% elif can_promote_user and user.is_sub_admin %}
             <form method="post" action="{{ url_for('demote_user', user_id=user.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-ghost">取消子管理员</button>
