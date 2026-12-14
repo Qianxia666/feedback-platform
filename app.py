@@ -1660,7 +1660,12 @@ def create_app(config_class=Config):
             flash("该帖子已经审核通过")
             return redirect(url_for("post", id=post_id))
 
-        post.approve()
+        try:
+            post.approve()
+        except (ValueError, sqlite3.IntegrityError):
+            # 页面打开后帖子被删除/状态已变：给出可读提示而不是 500
+            flash("该反馈状态已变化，请刷新后重试")
+            return redirect(url_for("post", id=post_id))
 
         # 记录操作日志
         record_activity(
@@ -1696,7 +1701,12 @@ def create_app(config_class=Config):
             flash("该帖子已经被拒绝")
             return redirect(url_for("post", id=post_id))
 
-        post.reject()
+        try:
+            post.reject()
+        except (ValueError, sqlite3.IntegrityError):
+            # 页面打开后帖子被删除/状态已变：给出可读提示而不是 500
+            flash("该反馈状态已变化，请刷新后重试")
+            return redirect(url_for("post", id=post_id))
 
         # 记录操作日志
         record_activity(

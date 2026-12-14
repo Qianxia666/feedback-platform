@@ -145,7 +145,7 @@
                             <button type="button" class="reply-act reply-button" data-parent-id="{{ c.id }}" data-username="{{ c.user.username }}" aria-label="回复 {{ c.user.username }}">回复</button>
                             {% endif %}
 
-                            {% if current_user.is_authenticated and can_manage and not c.is_accepted %}
+                            {% if current_user.is_authenticated and can_manage and not c.is_accepted and not post.is_deleted and (not post.is_tourist_post or post.is_approved == True) %}
                             <form method="post" action="{{ url_for('accept_comment', id=c.id) }}">
                                 {{ csrf_field() }}
                                 <button type="submit" class="reply-act is-accept">采纳</button>
@@ -236,7 +236,7 @@
                 </form>
                 {% endif %}
 
-                {% if not post.is_deleted and is_staff %}
+                {% if not post.is_deleted and is_staff and (not post.is_tourist_post or post.is_approved == True) %}
                 {% if post.is_pinned %}
                 <form method="post" action="{{ url_for('unpin_post', post_id=post.id) }}">
                     {{ csrf_field() }}
