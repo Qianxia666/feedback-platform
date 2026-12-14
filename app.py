@@ -992,6 +992,10 @@ def create_app(config_class=Config):
             abort(404)
         if current_user.is_sub_admin and (user.is_admin or user.is_sub_admin):
             abort(403)
+        # tourist 是全站共享账号，解封等于重新开放游客访问，只有管理员能动。
+        if user.username == "tourist" and not current_user.is_admin:
+            flash("共享的游客账号只能由管理员解除封禁")
+            return redirect(url_for("admin_users"))
         if not user.is_banned:
             flash(f"用户 {user.username} 当前未被封禁")
             return redirect(url_for("user_profile", username=user.username))
@@ -1169,7 +1173,7 @@ def create_app(config_class=Config):
         if (
             post_data.is_deleted
             and not is_moderator
-            and current_user.id != post_data.user_id
+            and (post_data.is_tourist_post or current_user.id != post_data.user_id)
         ):
             abort(404)
         # 待审核/已拒绝的游客反馈仅审核人员可见。游客用的是共享账号，任何
@@ -1724,12 +1728,16 @@ def create_app(config_class=Config):
         local_date = datetime.now(UTC).astimezone(target_timezone).date()
         next_date = local_date + timedelta(days=1)
         start_utc = (
-            target_timezone.localize(datetime.combine(local_date, datetime.min.time()))
+            target_timezone.localize(
+                datetime.combine(local_date, datetime.min.time()), is_dst=False
+            )
             .astimezone(UTC)
             .strftime("%Y-%m-%d %H:%M:%S")
         )
         end_utc = (
-            target_timezone.localize(datetime.combine(next_date, datetime.min.time()))
+            target_timezone.localize(
+                datetime.combine(next_date, datetime.min.time()), is_dst=False
+            )
             .astimezone(UTC)
             .strftime("%Y-%m-%d %H:%M:%S")
         )

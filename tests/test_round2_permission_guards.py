@@ -106,6 +106,23 @@ class SubAdminGuardTestCase(PermissionGuardBase):
 
         self.assertTrue(User.get_by_username("tourist").is_banned)
 
+    def test_sub_admin_cannot_unban_shared_tourist_account(self):
+        # 封禁由管理员执行后，子管理员不能解除：解封同样等于自行开放游客访问。
+        tourist = self.ensure_tourist()
+        self.login("admin", ADMIN_PASSWORD)
+        self.client.post(
+            f"/admin/user/{tourist.id}/ban",
+            data={"reason": "closing guest access"},
+        )
+        self.assertTrue(User.get_by_username("tourist").is_banned)
+
+        self.client.post("/logout")
+        self.login("submod", SUB_PASSWORD)
+        response = self.client.post(f"/admin/user/{tourist.id}/unban")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(User.get_by_username("tourist").is_banned)
+
     def test_sub_admin_cannot_reset_regular_user_password(self):
         self.login("submod", SUB_PASSWORD)
 
