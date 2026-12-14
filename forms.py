@@ -46,6 +46,12 @@ POST_TITLE_LENGTH_MESSAGE = (
 POST_CONTENT_LENGTH_MESSAGE = (
     f"内容长度需为 {POST_CONTENT_MIN_LENGTH}-{POST_CONTENT_MAX_LENGTH} 个字符"
 )
+USERNAME_LENGTH_MESSAGE = (
+    f"用户名长度需为 {USERNAME_MIN_LENGTH}-{USERNAME_MAX_LENGTH} 个字符"
+)
+COMMENT_LENGTH_MESSAGE = (
+    f"评论长度需为 {COMMENT_MIN_LENGTH}-{COMMENT_MAX_LENGTH} 个字符"
+)
 
 
 def strip_value(value):
@@ -53,7 +59,14 @@ def strip_value(value):
 
 
 def normalize_email(value):
-    return value.strip().lower() if isinstance(value, str) else value
+    """归一化邮箱；空值统一返回 None，落库即为 NULL。
+
+    模板把邮箱标为「可选」，空串必须收敛成 NULL：否则唯一索引会把多个
+    空串当成重复值，且 ``IS NULL`` 查询也匹配不到。
+    """
+    if not isinstance(value, str):
+        return value
+    return value.strip().lower() or None
 
 
 def validate_available_username(value, original_username=None):
@@ -89,14 +102,18 @@ class RegisterForm(FlaskForm):
         "用户名",
         validators=[
             DataRequired(),
-            Length(min=3, max=20),
+            Length(
+                min=USERNAME_MIN_LENGTH,
+                max=USERNAME_MAX_LENGTH,
+                message=USERNAME_LENGTH_MESSAGE,
+            ),
             validate_username_characters,
         ],
         filters=[strip_value],
     )
     email = StringField(
         "电子邮箱",
-        validators=[DataRequired(), Email(), Length(max=254)],
+        validators=[Optional(), Email(), Length(max=254)],
         filters=[normalize_email],
     )
     password = PasswordField(
@@ -123,6 +140,8 @@ class RegisterForm(FlaskForm):
         validate_available_username(username.data)
 
     def validate_email(self, email):
+        if not email.data:
+            return
         user = User.get_by_email(email.data)
         if user is not None:
             raise ValidationError("该邮箱已被注册")
@@ -159,7 +178,14 @@ class PostForm(FlaskForm):
 class CommentForm(FlaskForm):
     content = TextAreaField(
         "评论",
-        validators=[DataRequired(), Length(min=2, max=500)],
+        validators=[
+            DataRequired(),
+            Length(
+                min=COMMENT_MIN_LENGTH,
+                max=COMMENT_MAX_LENGTH,
+                message=COMMENT_LENGTH_MESSAGE,
+            ),
+        ],
         filters=[strip_value],
     )
     parent_id = IntegerField(
@@ -173,14 +199,18 @@ class EditProfileForm(FlaskForm):
         "用户名",
         validators=[
             DataRequired(),
-            Length(min=3, max=20),
+            Length(
+                min=USERNAME_MIN_LENGTH,
+                max=USERNAME_MAX_LENGTH,
+                message=USERNAME_LENGTH_MESSAGE,
+            ),
             validate_username_characters,
         ],
         filters=[strip_value],
     )
     email = StringField(
         "电子邮箱",
-        validators=[DataRequired(), Email(), Length(max=254)],
+        validators=[Optional(), Email(), Length(max=254)],
         filters=[normalize_email],
     )
     current_password = PasswordField(
@@ -211,7 +241,7 @@ class EditProfileForm(FlaskForm):
         validate_available_username(username.data, self.original_username)
 
     def validate_email(self, email):
-        if email.data != self.original_email:
+        if email.data and email.data != self.original_email:
             user = User.get_by_email(email.data)
             if user is not None:
                 raise ValidationError("该邮箱已被注册")
@@ -222,14 +252,18 @@ class AdminEditProfileForm(FlaskForm):
         "用户名",
         validators=[
             DataRequired(),
-            Length(min=3, max=20),
+            Length(
+                min=USERNAME_MIN_LENGTH,
+                max=USERNAME_MAX_LENGTH,
+                message=USERNAME_LENGTH_MESSAGE,
+            ),
             validate_username_characters,
         ],
         filters=[strip_value],
     )
     email = StringField(
         "电子邮箱",
-        validators=[DataRequired(), Email(), Length(max=254)],
+        validators=[Optional(), Email(), Length(max=254)],
         filters=[normalize_email],
     )
     password = PasswordField(
@@ -263,7 +297,7 @@ class AdminEditProfileForm(FlaskForm):
         validate_available_username(username.data, self.original_username)
 
     def validate_email(self, email):
-        if email.data != self.original_email:
+        if email.data and email.data != self.original_email:
             user = User.get_by_email(email.data)
             if user is not None:
                 raise ValidationError("该邮箱已被注册")

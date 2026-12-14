@@ -1143,13 +1143,13 @@ def create_app(config_class=Config):
             and current_user.id != post_data.user_id
         ):
             abort(404)
-        # 待审核/已拒绝的游客反馈仅审核人员和作者本人可见，
-        # 否则作者发布后会立即无法查看自己的内容。
+        # 待审核/已拒绝的游客反馈仅审核人员可见。游客用的是共享账号，任何
+        # 游客会话的 id 都等于 post_data.user_id，用「作者本人」放行等于对所有
+        # 游客开放，因此这里不再比对作者。
         if (
             post_data.is_tourist_post
             and post_data.is_approved is not True
             and not is_moderator
-            and current_user.id != post_data.user_id
         ):
             abort(404)
 
@@ -1855,7 +1855,11 @@ def create_app(config_class=Config):
             filename = f"feedback_backup_{timestamp}.db"
 
             # with 管理句柄，避免 fd 泄漏；delete=False 让文件在响应期间存活。
-            with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as backup:
+            # 临时文件放在 DB_DIR：容器里 /tmp 是 64MiB tmpfs，数据库快照很容易
+            # 把它写满，而 DB_DIR 是持久卷且有足够空间。
+            with tempfile.NamedTemporaryFile(
+                suffix=".db", delete=False, dir=models.db_dir
+            ) as backup:
                 backup_path = backup.name
 
             source = sqlite3.connect(models.DB_PATH)

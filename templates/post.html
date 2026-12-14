@@ -95,7 +95,7 @@
 
             {% macro comment_item(c) %}
             {% set is_staff = current_user.is_authenticated and (current_user.is_admin or current_user.is_sub_admin) %}
-            {% set can_manage = current_user.is_authenticated and (current_user.id == post.user_id or is_staff) %}
+            {% set can_manage = current_user.is_authenticated and (current_user.id == post.user_id or is_staff) and (c.user_id != current_user.id or is_staff) %}
             <div class="reply-group">
                 <article class="reply {% if c.is_accepted and not c.is_deleted %}is-accepted{% endif %} {% if c.user.is_admin or c.user.is_sub_admin %}is-official{% endif %} {% if c.is_deleted %}is-deleted{% endif %}"
                     data-comment-id="{{ c.id }}">

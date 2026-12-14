@@ -82,8 +82,9 @@ class FormErrorAriaTestCase(unittest.TestCase):
         for field_id in ("username", "password"):
             self.assert_field_linked(login_html, field_id, "/login")
 
-        # 2) 空注册表单：用户名 + 邮箱 + 密码都必须带 ARIA 关联
-        register = self.client.post("/register", data={})
+        # 2) 注册表单：用户名 + 邮箱 + 密码都必须带 ARIA 关联。
+        # 邮箱是可选项，空值不产生错误；这里提交一个格式非法的邮箱来触发出错分支。
+        register = self.client.post("/register", data={"email": "not-an-email"})
         self.assertEqual(register.status_code, 200)
         register_html = register.get_data(as_text=True)
         for field_id in ("username", "email", "password"):

@@ -31,7 +31,12 @@ def fetch_one(query, params=()):
     """Execute one read and always release the SQLite connection."""
     conn = get_db_connection()
     try:
-        return conn.execute(query, params).fetchone()
+        try:
+            return conn.execute(query, params).fetchone()
+        except OverflowError:
+            # 超出 SQLite INTEGER 范围的参数（例如超长路径 id 经 <int:> 转换后
+            # 仍是任意精度整数）会在绑定时失败。语义上等同于「查不到」。
+            return None
     finally:
         conn.close()
 
@@ -40,7 +45,11 @@ def fetch_all(query, params=()):
     """Execute a read and always release the SQLite connection."""
     conn = get_db_connection()
     try:
-        return conn.execute(query, params).fetchall()
+        try:
+            return conn.execute(query, params).fetchall()
+        except OverflowError:
+            # 同上：非法大整数按空结果处理，而不是冒泡成 500。
+            return []
     finally:
         conn.close()
 

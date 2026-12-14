@@ -412,7 +412,8 @@ class FeedbackPlatformTestCase(unittest.TestCase):
         response = self.client.get("/user/tourist")
         self.assertNotIn(b"Pending issue", response.data)
 
-    def test_pending_tourist_post_visible_to_author(self):
+    def test_pending_tourist_post_hidden_from_shared_tourist_account(self):
+        """游客账号是共享的，任何游客会话的 id 都等于作者，因此待审核内容一律 404。"""
         self.client.post("/tourist-login")
         self.client.post(
             "/create",
@@ -421,6 +422,11 @@ class FeedbackPlatformTestCase(unittest.TestCase):
                 "content": "A pending tourist issue visible to its author.",
             },
         )
+        response = self.client.get("/post/1")
+        self.assertEqual(response.status_code, 404)
+
+        self.logout()
+        self.login("admin", ADMIN_PASSWORD)
         response = self.client.get("/post/1")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Author visible issue", response.data)

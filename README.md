@@ -161,7 +161,7 @@ FLASK_HOST=0.0.0.0 python app.py
 | `SECRET_KEY_FILE` | `$DB_DIR/.secret_key` | 自动生成密钥的保存路径，必须是普通文件，权限 `0600`；容器启动脚本固定使用 `/app/data/.secret_key` |
 | `DB_DIR` | 项目根目录；容器内 `/app/data` | SQLite 数据库与会话密钥所在目录 |
 | `COOKIE_SECURE` | `false` | 为 `true` 时会话与记住我 Cookie 只通过 HTTPS 发送 |
-| `TRUSTED_HOSTS` | 空 | 逗号分隔的 Host 白名单；为空时不校验 Host |
+| `TRUSTED_HOSTS` | 空（compose 默认 `localhost,127.0.0.1`） | 逗号分隔的 Host 白名单；为空时不校验 Host。非空时必须包含健康检查使用的 `127.0.0.1` |
 | `TRUST_PROXY_HEADERS` | `false` | 为 `true` 时登录限流取 `X-Forwarded-For` 最右一跳 |
 | `MAX_CONTENT_LENGTH` | `1048576` | 请求体上限，单位字节（1 MiB） |
 | `MAX_FORM_MEMORY_SIZE` | `262144` | 表单解析内存上限，单位字节（256 KiB） |
@@ -173,12 +173,12 @@ FLASK_HOST=0.0.0.0 python app.py
 | `THREADS` | `2` | 每个进程的线程数，允许 1–64 |
 | `LOG_LEVEL` | `info` | gunicorn 日志级别，可选 `debug`、`info`、`warning`、`error`、`critical` |
 
-`docker-compose.yml` 目前只向容器透传 `SECRET_KEY`、`ADMIN_PASSWORD`、`COOKIE_SECURE`、`MAX_CONTENT_LENGTH`、`TRUSTED_HOSTS`、`FLASK_APP`、`FLASK_DEBUG`、`FLASK_HOST`、`DB_DIR`。要覆盖 `WORKERS`、`THREADS`、`LOG_LEVEL`、`TRUST_PROXY_HEADERS`、`MAX_FORM_MEMORY_SIZE` 或 `MAX_FORM_PARTS`，需要在 compose 现有的 `environment` 列表中追加对应条目：
+`docker-compose.yml` 向容器透传 `SECRET_KEY`、`ADMIN_PASSWORD`、`COOKIE_SECURE`、`MAX_CONTENT_LENGTH`、`MAX_FORM_MEMORY_SIZE`、`MAX_FORM_PARTS`、`TRUSTED_HOSTS`、`TRUST_PROXY_HEADERS`、`FLASK_APP`、`FLASK_DEBUG`、`FLASK_HOST`、`DB_DIR`；其中 `TRUSTED_HOSTS` 未设置时默认为 `localhost,127.0.0.1`，保证容器健康检查不会被 Host 校验拒绝。要覆盖 `WORKERS`、`THREADS`、`LOG_LEVEL`，需要在 compose 现有的 `environment` 列表中追加对应条目：
 
 ```yaml
-      - TRUST_PROXY_HEADERS=true
       - WORKERS=4
       - THREADS=4
+      - LOG_LEVEL=warning
 ```
 
 只写进 `.env` 而不加进 `environment` 的值不会进入容器。修改后执行 `docker compose up -d` 重建容器。`SECRET_KEY_FILE` 与 `PORT` 只对本地 `python app.py` 有意义：容器内密钥固定写在 `/app/data/.secret_key`，gunicorn 固定监听 5000。
@@ -187,7 +187,7 @@ FLASK_HOST=0.0.0.0 python app.py
 
 #### 账号与登录
 
-- 注册需要用户名、邮箱和密码。用户名为 3–20 个字符，只能包含字母、数字、下划线、点或连字符；密码为 8–128 个字符；邮箱必填且大小写不敏感唯一。
+- 注册需要用户名和密码，邮箱可选。用户名为 3–20 个字符，只能包含字母、数字、下划线、点或连字符；密码为 8–128 个字符；邮箱留空时存为 `NULL`，填写时必须是合法地址且大小写不敏感唯一。
 - `admin` 与 `tourist` 是保留用户名，不能注册；用户名登录不区分大小写。
 - 勾选“记住我”会签发有效期 14 天的 remember Cookie；修改密码或管理员重置密码会递增账号的 `auth_version`，旧会话与 remember token 随即失效。
 - 被管理员封禁的账号无法登录；已登录的封禁用户会在下一次请求时被强制退出。
@@ -352,13 +352,13 @@ FLASK_HOST=0.0.0.0 python app.py
 
 该变量只在数据库中没有 `admin` 时生效。已有管理员后，请登录“编辑资料”修改密码；忘记密码且没有其他管理员时，只能改数据库或删除数据重新初始化。
 
-**设置 `TRUSTED_HOSTS` 后容器显示 `unhealthy`**
+**设置了 `TRUSTED_HOSTS` 后容器显示 `unhealthy`**
 
-容器健康检查访问 `http://127.0.0.1:5000/healthz`。`TRUSTED_HOSTS` 必须保留 `127.0.0.1`，例如 `example.com,www.example.com,127.0.0.1`，否则健康检查会被 Host 校验拒绝。
+容器健康检查访问 `http://127.0.0.1:5000/healthz`。`TRUSTED_HOSTS` 必须保留 `127.0.0.1`，例如 `example.com,www.example.com,127.0.0.1`，否则健康检查会被 Host 校验拒绝。compose 的默认值已包含 `localhost,127.0.0.1`，但在 `.env` 里显式覆盖时不会自动补上。
 
-**在 `.env` 里设置了 `TRUST_PROXY_HEADERS` 或 `WORKERS`，但没有生效**
+**在 `.env` 里设置了 `WORKERS`、`THREADS` 或 `LOG_LEVEL`，但没有生效**
 
-`docker-compose.yml` 没有透传这些变量。请把它们加进 compose 的 `environment`（见[配置项](#配置项)），再执行 `docker compose up -d`。反向代理后开启 `TRUST_PROXY_HEADERS=true` 时，要确认代理把真实客户端地址追加到 `X-Forwarded-For` 末尾。
+`docker-compose.yml` 没有透传这些变量。请把它们加进 compose 的 `environment`（见[配置项](#配置项)），再执行 `docker compose up -d`。`TRUST_PROXY_HEADERS`、`MAX_FORM_MEMORY_SIZE`、`MAX_FORM_PARTS` 已随 compose 透传，可直接在 `.env` 中覆盖；开启 `TRUST_PROXY_HEADERS=true` 时，要确认代理把真实客户端地址追加到 `X-Forwarded-For` 末尾。
 
 **打开页面一直跳登录，或登录页没有“游客登录”按钮**
 
@@ -534,7 +534,7 @@ Running locally does not read `.env`. The database and auto-generated key live i
 | `SECRET_KEY_FILE` | `$DB_DIR/.secret_key` | Path for the generated key; must be a regular file with mode `0600`. The container entrypoint always uses `/app/data/.secret_key` |
 | `DB_DIR` | Project root; `/app/data` in the container | Directory holding the SQLite database and session key |
 | `COOKIE_SECURE` | `false` | When `true`, session and remember cookies are sent over HTTPS only |
-| `TRUSTED_HOSTS` | Empty | Comma-separated Host allowlist; no Host validation when empty |
+| `TRUSTED_HOSTS` | Empty (compose defaults to `localhost,127.0.0.1`) | Comma-separated Host allowlist; no Host validation when empty. When set, it must include `127.0.0.1` for the health check |
 | `TRUST_PROXY_HEADERS` | `false` | When `true`, login rate limiting uses the rightmost `X-Forwarded-For` address |
 | `MAX_CONTENT_LENGTH` | `1048576` | Request body limit in bytes (1 MiB) |
 | `MAX_FORM_MEMORY_SIZE` | `262144` | Form parsing memory limit in bytes (256 KiB) |
@@ -546,12 +546,12 @@ Running locally does not read `.env`. The database and auto-generated key live i
 | `THREADS` | `2` | Threads per worker, 1–64 |
 | `LOG_LEVEL` | `info` | Gunicorn log level: `debug`, `info`, `warning`, `error`, or `critical` |
 
-`docker-compose.yml` currently passes only `SECRET_KEY`, `ADMIN_PASSWORD`, `COOKIE_SECURE`, `MAX_CONTENT_LENGTH`, `TRUSTED_HOSTS`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_HOST`, and `DB_DIR` into the container. To override `WORKERS`, `THREADS`, `LOG_LEVEL`, `TRUST_PROXY_HEADERS`, `MAX_FORM_MEMORY_SIZE`, or `MAX_FORM_PARTS`, append entries to the existing compose `environment` list:
+`docker-compose.yml` passes `SECRET_KEY`, `ADMIN_PASSWORD`, `COOKIE_SECURE`, `MAX_CONTENT_LENGTH`, `MAX_FORM_MEMORY_SIZE`, `MAX_FORM_PARTS`, `TRUSTED_HOSTS`, `TRUST_PROXY_HEADERS`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_HOST`, and `DB_DIR` into the container. When `TRUSTED_HOSTS` is unset it defaults to `localhost,127.0.0.1`, so the container health check is never rejected by Host validation. To override `WORKERS`, `THREADS`, or `LOG_LEVEL`, append entries to the existing compose `environment` list:
 
 ```yaml
-      - TRUST_PROXY_HEADERS=true
       - WORKERS=4
       - THREADS=4
+      - LOG_LEVEL=warning
 ```
 
 Values placed only in `.env` are not visible inside the container. Recreate the container with `docker compose up -d` after changing them. `SECRET_KEY_FILE` and `PORT` only affect a local `python app.py` run: the container entrypoint fixes the key at `/app/data/.secret_key`, and gunicorn always listens on 5000.
@@ -560,7 +560,7 @@ Values placed only in `.env` are not visible inside the container. Recreate the 
 
 #### Accounts and sign-in
 
-- Registration requires a username, email address, and password. Usernames are 3–20 characters and may contain letters, digits, underscores, dots, or hyphens. Passwords are 8–128 characters. Email is required and unique case-insensitively.
+- Registration requires a username and password; the email address is optional. Usernames are 3–20 characters and may contain letters, digits, underscores, dots, or hyphens. Passwords are 8–128 characters. A blank email is stored as `NULL`; when provided it must be valid and unique case-insensitively.
 - `admin` and `tourist` are reserved names. Username login is case-insensitive.
 - “Remember me” issues a 14-day remember cookie. Changing a password, whether by the user or an administrator, increments `auth_version` and invalidates existing sessions and remember tokens.
 - Banned accounts cannot sign in. A signed-in user who gets banned is logged out on the next request.
@@ -725,11 +725,11 @@ The variable is used only when no `admin` row exists. After bootstrap, change th
 
 **The container becomes `unhealthy` after I set `TRUSTED_HOSTS`**
 
-The container health check requests `http://127.0.0.1:5000/healthz`. Keep `127.0.0.1` in `TRUSTED_HOSTS`, for example `example.com,www.example.com,127.0.0.1`; otherwise Host validation rejects the probe.
+The container health check requests `http://127.0.0.1:5000/healthz`. `TRUSTED_HOSTS` must keep `127.0.0.1`, for example `example.com,www.example.com,127.0.0.1`; otherwise Host validation rejects the probe. The compose default already includes `localhost,127.0.0.1`, but an explicit override in `.env` does not add it back.
 
-**I set `TRUST_PROXY_HEADERS` or `WORKERS` in `.env`, but nothing changed**
+**I set `WORKERS`, `THREADS`, or `LOG_LEVEL` in `.env`, but nothing changed**
 
-`docker-compose.yml` does not pass those variables through. Add them to the compose `environment` list (see [Configuration](#configuration)) and run `docker compose up -d`. When enabling `TRUST_PROXY_HEADERS=true` behind a proxy, make sure the proxy appends the real client address to the end of `X-Forwarded-For`.
+`docker-compose.yml` does not pass those variables through. Add them to the compose `environment` list (see [Configuration](#configuration)) and run `docker compose up -d`. `TRUST_PROXY_HEADERS`, `MAX_FORM_MEMORY_SIZE`, and `MAX_FORM_PARTS` are already passed through, so they can be overridden in `.env`. When enabling `TRUST_PROXY_HEADERS=true` behind a proxy, make sure the proxy appends the real client address to the end of `X-Forwarded-For`.
 
 **Every page redirects to login, or the tourist button is missing**
 

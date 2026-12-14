@@ -26,7 +26,7 @@
         </div>
 
         <div class="field {% if form.email.errors %}has-error{% endif %}">
-            <label class="field-label" for="email">邮箱</label>
+            <label class="field-label" for="email">邮箱 <span class="opt">可选</span></label>
             {{ form.email(id="email") }}
             {% if form.email.errors %}<span class="error">{{ form.email.errors[0] }}</span>{% endif %}
         </div>
@@ -77,6 +77,9 @@
                     <span class="check-hint">封禁后无法登录、提交反馈或回应。</span>
                 </span>
             </label>
+            {% if form.is_banned.errors %}
+            <span class="error">{% for e in form.is_banned.errors %}{{ e }}{% endfor %}</span>
+            {% endif %}
 
             <div class="field" style="margin: 14px 0 0;">
                 <label class="field-label" for="banned_reason">封禁原因 <span class="opt">仅封禁时填写</span></label>

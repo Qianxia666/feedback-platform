@@ -29,7 +29,7 @@
 
         <div class="field {% if form.content.errors %}has-error{% endif %}">
             <label class="field-label" for="content">详细描述 <span class="req">必填</span></label>
-            {{ form.content(id="content", placeholder="复现步骤、期望结果、实际结果……", rows="10") }}
+            {{ form.content(id="content", placeholder="复现步骤、期望结果、实际结果……", rows="10", maxlength=post_content_max_length) }}
             <span class="hint">可以附上页面地址、浏览器版本，或者截图链接。信息越具体，定位越快。</span>
             {% if form.content.errors %}
             <span class="error">{% for e in form.content.errors %}{{ e }}{% endfor %}</span>
