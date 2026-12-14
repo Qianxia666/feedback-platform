@@ -475,10 +475,18 @@ def create_app(config_class=Config):
                 include_deleted=include_deleted,
             )
 
+        # 侧栏「全部反馈」的角标是全站可见反馈数，不能复用当前视图的分页总数
+        # （待审核/已删除视图下 posts.total 是该视图自己的计数）。
+        all_count = fetch_one(
+            "SELECT COUNT(*) FROM post WHERE is_deleted = 0 "
+            "AND (is_tourist_post = 0 OR is_approved = 1)"
+        )[0]
+
         return render_template(
             "index.html",
             title=title,
             posts=posts,
+            all_count=all_count,
             include_deleted=include_deleted,
             include_pending=include_pending,
             pending_count=pending_count,
@@ -811,13 +819,15 @@ def create_app(config_class=Config):
             ):
                 flash("游客账号不能被授予管理权限")
                 return redirect(url_for("edit_user", user_id=user.id))
-            # tourist 是全站共享账号，封禁它等于关闭游客访问，只有管理员能动。
+            # tourist 是全站共享账号，封禁/解封它等于开关游客访问，只有管理员能动。
+            # 这里必须比较「状态是否变化」：只看目标值会漏掉「取消勾选 = 解封」，
+            # 子管理员可通过本表单绕过 /unban 的守卫。
             if (
                 user.username == "tourist"
-                and form.is_banned.data
+                and user.is_banned != form.is_banned.data
                 and not current_user.is_admin
             ):
-                flash("共享的游客账号只能由管理员封禁，否则等于关闭游客访问")
+                flash("共享的游客账号只能由管理员封禁或解封，否则等于开关游客访问")
                 return redirect(url_for("edit_user", user_id=user.id))
             # 重置密码等于接管账号，只有管理员可以执行。
             if form.password.data and not current_user.is_admin:

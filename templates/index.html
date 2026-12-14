@@ -44,7 +44,7 @@
             <nav class="rail-nav">
                 <a class="rail-item {% if not include_deleted and not include_pending %}is-on{% endif %}"
                     href="{{ url_for('index') }}">
-                    全部反馈<span class="n">{{ posts.total }}</span>
+                    全部反馈<span class="n">{{ all_count }}</span>
                 </a>
                 {% if is_staff %}
                 <a class="rail-item {% if include_pending %}is-on{% endif %}"
