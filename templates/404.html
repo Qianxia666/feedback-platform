@@ -3,8 +3,8 @@
 {% block content %}
 <div class="err">
     <p class="err-code">ERROR 404</p>
-    <h1 class="err-title">页面不存在</h1>
-    <p class="err-text">地址可能拼错了，或者这条内容已经被删除。台账里还有别的反馈可以看。</p>
+    <h1 class="err-title">{{ err_title|default("页面不存在") }}</h1>
+    <p class="err-text">{{ err_text|default("地址可能拼错了，或者这条内容已经被删除。台账里还有别的反馈可以看。") }}</p>
     <div class="err-actions">
         <a class="btn btn-primary" href="/">回到反馈台账</a>
         <button type="button" class="btn btn-ghost" onclick="history.back()">返回上一页</button>

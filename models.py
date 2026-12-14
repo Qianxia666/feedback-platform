@@ -846,7 +846,7 @@ class User(UserMixin):
             page = min(page, max(1, math.ceil(total / per_page)))
             offset = (page - 1) * per_page
             users_data = conn.execute(
-                "SELECT * FROM user ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                "SELECT * FROM user ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
                 (per_page, offset),
             ).fetchall()
         finally:
@@ -1072,7 +1072,7 @@ class Post:
                     """SELECT p.*,
                               (SELECT COUNT(*) FROM comment c WHERE c.post_id = p.id AND c.is_deleted = 0) AS comment_count,
                               EXISTS(SELECT 1 FROM comment c WHERE c.post_id = p.id AND c.is_accepted = 1 AND c.is_deleted = 0) AS has_accepted_comment
-                       FROM post p ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT ? OFFSET ?""",
+                       FROM post p ORDER BY p.is_pinned DESC, p.created_at DESC, p.id DESC LIMIT ? OFFSET ?""",
                     (per_page, offset),
                 ).fetchall()
             else:
@@ -1082,7 +1082,7 @@ class Post:
                               EXISTS(SELECT 1 FROM comment c WHERE c.post_id = p.id AND c.is_accepted = 1 AND c.is_deleted = 0) AS has_accepted_comment
                        FROM post p
                        WHERE p.is_deleted = 0 AND (p.is_tourist_post = 0 OR p.is_approved = 1)
-                       ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT ? OFFSET ?""",
+                       ORDER BY p.is_pinned DESC, p.created_at DESC, p.id DESC LIMIT ? OFFSET ?""",
                     (per_page, offset),
                 ).fetchall()
         finally:

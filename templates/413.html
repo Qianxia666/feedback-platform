@@ -3,8 +3,8 @@
 {% block content %}
 <div class="err">
     <p class="err-code">ERROR 413</p>
-    <h1 class="err-title">文件太大了</h1>
-    <p class="err-text">上传的内容超过了大小限制。压缩一下再试，或者只贴关键部分。</p>
+    <h1 class="err-title">{{ err_title|default("文件太大了") }}</h1>
+    <p class="err-text">{{ err_text|default("上传的内容超过了大小限制。压缩一下再试，或者只贴关键部分。") }}</p>
     <div class="err-actions">
         <a class="btn btn-primary" href="/">回到反馈台账</a>
         <button type="button" class="btn btn-ghost" onclick="history.back()">返回上一页</button>

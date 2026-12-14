@@ -89,6 +89,7 @@
             <div class="mini-top">
                 <span class="mini-title">{{ post.title }}</span>
                 {% if post.is_deleted %}<span class="pill pill-blocked">已删除</span>
+                {% elif post.is_tourist_post and post.is_approved == False %}<span class="pill pill-blocked">已阻止</span>
                 {% elif post.is_tourist_post and post.is_approved is none %}<span class="pill pill-pending">待审核</span>
                 {% elif post.has_accepted_comment %}<span class="pill pill-solved">已解决</span>
                 {% else %}<span class="pill pill-open">待受理</span>{% endif %}

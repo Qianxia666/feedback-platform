@@ -33,6 +33,7 @@ from markupsafe import Markup, escape
 import models
 from config import Config
 from forms import (
+    COMMENT_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
     POST_CONTENT_MAX_LENGTH,
     POST_TITLE_MAX_LENGTH,
@@ -175,7 +176,7 @@ _POST_VIEWS = {
         (
             "SELECT * FROM post WHERE is_tourist_post = 1 "
             "AND is_approved IS NULL AND is_deleted = 0 "
-            "ORDER BY created_at DESC LIMIT ? OFFSET ?"
+            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ),
     ),
     "rejected": (
@@ -187,7 +188,7 @@ _POST_VIEWS = {
         (
             "SELECT * FROM post WHERE is_tourist_post = 1 "
             "AND is_approved = 0 AND is_deleted = 0 "
-            "ORDER BY created_at DESC LIMIT ? OFFSET ?"
+            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ),
     ),
     "deleted": (
@@ -195,7 +196,7 @@ _POST_VIEWS = {
         ("SELECT COUNT(*) FROM post WHERE is_deleted = 1"),
         (
             "SELECT * FROM post WHERE is_deleted = 1 "
-            "ORDER BY created_at DESC LIMIT ? OFFSET ?"
+            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ),
     ),
 }
@@ -424,6 +425,7 @@ def create_app(config_class=Config):
             "password_min_length": PASSWORD_MIN_LENGTH,
             "post_title_max_length": POST_TITLE_MAX_LENGTH,
             "post_content_max_length": POST_CONTENT_MAX_LENGTH,
+            "comment_max_length": COMMENT_MAX_LENGTH,
         }
 
     @app.route("/healthz")

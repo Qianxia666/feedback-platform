@@ -3,8 +3,8 @@
 {% block content %}
 <div class="err">
     <p class="err-code">ERROR 403</p>
-    <h1 class="err-title">没有权限</h1>
-    <p class="err-text">这个页面只对管理员开放。如果你认为这是误判，可以联系站点管理员。</p>
+    <h1 class="err-title">{{ err_title|default("没有权限") }}</h1>
+    <p class="err-text">{{ err_text|default("这个页面只对管理员开放。如果你认为这是误判，可以联系站点管理员。") }}</p>
     <div class="err-actions">
         <a class="btn btn-primary" href="/">回到反馈台账</a>
         <button type="button" class="btn btn-ghost" onclick="history.back()">返回上一页</button>
