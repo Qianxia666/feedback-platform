@@ -57,6 +57,12 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Run frontend regression tests
+        # tests/js 下两个脚本是已有缺陷的回归用例，但此前从未在 CI 里执行，
+        # 改坏 static/js/*.js 不会失败。它们是纯 node ESM，无额外依赖。
+        run: |
+          node tests/js/paper_escape.test.mjs
+          node tests/js/passport_guard.test.mjs
 
   audit:
     name: pip-audit (requirements.txt + requirements-dev.txt)

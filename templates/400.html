@@ -3,8 +3,8 @@
 {% block content %}
 <div class="err">
     <p class="err-code">ERROR 400</p>
-    <h1 class="err-title">请求有误</h1>
-    <p class="err-text">这个请求缺少必要的信息，或者格式不对。返回上一页重试一次。</p>
+    <h1 class="err-title">{{ err_title|default("请求有误") }}</h1>
+    <p class="err-text">{{ err_text|default("这个请求缺少必要的信息，或者格式不对。返回上一页重试一次。") }}</p>
     <div class="err-actions">
         <a class="btn btn-primary" href="/">回到反馈台账</a>
         <button type="button" class="btn btn-ghost" onclick="history.back()">返回上一页</button>

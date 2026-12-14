@@ -141,7 +141,7 @@
                             {% endif %}
 
                             {% if not c.is_deleted %}
-                            {% if current_user.is_authenticated and not post.is_deleted and c.depth < max_comment_depth %}
+                            {% if current_user.is_authenticated and not post.is_deleted and c.depth < max_comment_depth and not (current_user.username == 'tourist' and allow_tourist_comment != 'true') %}
                             <button type="button" class="reply-act reply-button" data-parent-id="{{ c.id }}" data-username="{{ c.user.username }}" aria-label="回复 {{ c.user.username }}">回复</button>
                             {% endif %}
 

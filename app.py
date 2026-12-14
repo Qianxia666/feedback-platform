@@ -27,7 +27,7 @@ from flask_login import (
     login_user,
     logout_user,
 )
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from markupsafe import Markup, escape
 
 import models
@@ -520,16 +520,16 @@ def create_app(config_class=Config):
             ):
                 app.logger.warning("登录尝试被限流: client=%s", client_id)
                 flash("登录失败次数过多，请 15 分钟后再试。")
-                return redirect(url_for("login"))
+                return redirect(url_for("login", next=request.args.get("next")))
             user = User.get_by_username_ci(form.username.data)
             if user is None or not user.check_password(form.password.data):
                 LoginAttempt.record_failure(attempt_key)
                 LoginAttempt.record_failure(ip_key)
                 flash("用户名或密码错误")
-                return redirect(url_for("login"))
+                return redirect(url_for("login", next=request.args.get("next")))
             if user.is_banned:
                 flash("您的账号已被封禁，无法登录。如有疑问，请联系管理员。")
-                return redirect(url_for("login"))
+                return redirect(url_for("login", next=request.args.get("next")))
             # 只清用户名维度：IP 维度留给窗口自然过期，否则攻击者用一个已
             # 知晓的合法账号反复登录就能把喷洒计数清零。
             LoginAttempt.clear(attempt_key)
@@ -1962,7 +1962,12 @@ def create_app(config_class=Config):
         """
         try:
             return (
-                render_template(f"{code}.html", url_for=_error_page_url_for),
+                render_template(
+                    f"{code}.html",
+                    url_for=_error_page_url_for,
+                    err_title=title,
+                    err_text=text,
+                ),
                 code,
             )
         except Exception as exc:  # noqa: BLE001 - 错误页绝不允许再向外抛异常
@@ -1970,6 +1975,16 @@ def create_app(config_class=Config):
                 "渲染 %s 错误页失败（%s），降级为静态错误页", code, type(exc).__name__
             )
             return _plain_error_page(code, title, text), code
+
+    @app.errorhandler(CSRFError)
+    def csrf_error(_error):
+        # CSRF 校验失败与「格式不对」是两回事：前者通常只是页面停留过久或
+        # 会话被刷新，直接套用通用 400 文案会让用户完全不知道该做什么。
+        return _error_response(
+            400,
+            "页面已过期",
+            "页面停留时间过长或登录状态已更新，安全校验已失效。请返回上一页刷新后重新提交。",
+        )
 
     @app.errorhandler(400)
     def bad_request_error(error):
