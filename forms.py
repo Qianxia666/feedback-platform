@@ -283,7 +283,7 @@ class AdminEditProfileForm(FlaskForm):
     is_admin = BooleanField("管理员权限")
     is_sub_admin = BooleanField("子管理员权限")
     is_banned = BooleanField("封禁用户")
-    banned_reason = StringField(
+    banned_reason = TextAreaField(
         "封禁原因", validators=[Optional(), Length(max=200)], filters=[strip_value]
     )
     submit = SubmitField("保存修改")

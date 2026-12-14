@@ -2,9 +2,10 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
-feedback.db
-feedback.db-shm
-feedback.db-wal
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
 .coverage
 htmlcov/
 .secret_key

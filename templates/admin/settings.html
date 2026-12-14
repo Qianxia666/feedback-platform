@@ -70,6 +70,11 @@
                 <option value="Europe/London" {% if timezone_setting=='Europe/London' %}selected{% endif %}>Europe/London · 英国时间</option>
                 <option value="Asia/Tokyo" {% if timezone_setting=='Asia/Tokyo' %}selected{% endif %}>Asia/Tokyo · 日本时间</option>
                 <option value="Australia/Sydney" {% if timezone_setting=='Australia/Sydney' %}selected{% endif %}>Australia/Sydney · 澳大利亚东部时间</option>
+                {% set timezone_options = ['Asia/Shanghai', 'UTC', 'America/New_York', 'Europe/London', 'Asia/Tokyo', 'Australia/Sydney'] %}
+                {% if timezone_setting not in timezone_options %}
+                {# 后端接受任意合法 pytz 时区，下拉框必须回显当前值，否则保存其它设置时会被静默重置为第一项 #}
+                <option value="{{ timezone_setting }}" selected>{{ timezone_setting }} · 当前设置</option>
+                {% endif %}
             </select>
             <span class="hint">影响全站时间的显示方式。</span>
         </div>

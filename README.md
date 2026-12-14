@@ -105,11 +105,11 @@ curl -fsS http://127.0.0.1:5000/healthz
 docker compose logs --tail=80
 ```
 
-首次构建需要下载 `python:3.12-slim` 镜像并安装依赖，耗时取决于网络。
+首次构建需要下载 `python:3.13-slim` 镜像并安装依赖，耗时取决于网络。
 
 #### 本地运行
 
-要求 Python 3.11+。Docker 镜像使用 Python 3.12。
+要求 Python 3.11+。Docker 镜像使用 Python 3.13。
 
 ```bash
 git clone https://github.com/Qianxia666/feedback-platform.git
@@ -323,7 +323,7 @@ FLASK_HOST=0.0.0.0 python app.py
 │   ├── workflows/ci.yml       # ruff、unittest、pip-audit
 │   ├── ISSUE_TEMPLATE/
 │   └── PULL_REQUEST_TEMPLATE.md
-├── Dockerfile                 # python:3.12-slim，非 root，HEALTHCHECK
+├── Dockerfile                 # python:3.13-slim，非 root，HEALTHCHECK
 ├── docker-compose.yml         # 5000 端口、feedback-data 数据卷、只读根文件系统
 ├── docker-entrypoint.sh       # 校验参数、生成密钥、初始化数据库、启动 gunicorn
 ├── requirements.txt           # 运行时依赖，固定版本与哈希
@@ -340,7 +340,7 @@ FLASK_HOST=0.0.0.0 python app.py
 
 </details>
 
-技术栈：Python 3.12（Docker 镜像）、Flask 3.1.3、Flask-Login、Flask-WTF/WTForms、SQLite（WAL）、Jinja2、pytz、Gunicorn。前端为服务端模板加本地 CSS/JavaScript，没有构建步骤，也不依赖 CDN。
+技术栈：Python 3.13（Docker 镜像）、Flask 3.1.3、Flask-Login、Flask-WTF/WTForms、SQLite（WAL）、Jinja2、pytz、Gunicorn。前端为服务端模板加本地 CSS/JavaScript，没有构建步骤，也不依赖 CDN。
 
 ### 常见问题
 
@@ -478,11 +478,11 @@ Inspect startup logs with:
 docker compose logs --tail=80
 ```
 
-The first build downloads the `python:3.12-slim` image and installs dependencies; duration depends on your network.
+The first build downloads the `python:3.13-slim` image and installs dependencies; duration depends on your network.
 
 #### Run locally
 
-Python 3.11+ is required. The Docker image uses Python 3.12.
+Python 3.11+ is required. The Docker image uses Python 3.13.
 
 ```bash
 git clone https://github.com/Qianxia666/feedback-platform.git
@@ -711,7 +711,7 @@ Error handlers cover 400, 403, 404, 413, and 500. Untrusted Hosts also receive a
 
 </details>
 
-Stack: Python 3.12 in Docker, Flask 3.1.3, Flask-Login, Flask-WTF/WTForms, SQLite with WAL, Jinja2, pytz, and Gunicorn. The frontend is server-rendered HTML with local CSS and JavaScript; there is no build step and no CDN dependency.
+Stack: Python 3.13 in Docker, Flask 3.1.3, Flask-Login, Flask-WTF/WTForms, SQLite with WAL, Jinja2, pytz, and Gunicorn. The frontend is server-rendered HTML with local CSS and JavaScript; there is no build step and no CDN dependency.
 
 ### FAQ
 

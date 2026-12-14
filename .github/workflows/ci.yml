@@ -7,10 +7,9 @@
 # 供应链约束（全部为硬要求，不是风格偏好）：
 #   1. 所有 `uses:` 必须锁 40 位 commit SHA，禁止浮动 major tag（如 `@v4`）——
 #      上游仓库被投毒时，浮动 tag 会让新的恶意代码静默进入我们的 job。
-#      两个 SHA 均于 2026-12-11 通过 GitHub API 取得：
-#        actions/checkout      v4 -> 11d5960a326750d5838078e36cf38b85af677262
-#        actions/setup-python  v5 -> a26af69be951a213d495a4c3e4e4022e16d87065
-#      与 P4 仓库 ci.yml 使用的 SHA 一致（交叉核对过，不是各写各的）。
+#      下面列出的 SHA 就是各 job 中实际 pin 的值（与 P4 仓库 ci.yml 保持一致）：
+#        actions/checkout      v7.0.1 -> 3d3c42e5aac5ba805825da76410c181273ba90b1
+#        actions/setup-python  v7.1.0 -> 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
 #   2. `permissions: contents: read` —— 本流程只读代码，显式收回默认写权限。
 #   3. 不在 workflow 里拼接 `${{ github.event.* }}` 到 `run:` 中（避免脚本注入）。
 
